@@ -20,7 +20,6 @@ local VirtualUser = game:GetService("VirtualUser")
 local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
 local Lighting = game:GetService("Lighting")
-local TweenService = game:GetService("TweenService")
 
 local CommF = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommF_")
 local CommE = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommE")
@@ -1062,7 +1061,7 @@ local RJR = {
 	OffsetRadius = 10,
 	OffsetRefresh = 0.7,
 	TweenRefreshDist = 4,
-	Tween = TweenService,
+	Tween = game:GetService("TweenService"),
 }
 
 local function StopTween()
@@ -1613,19 +1612,8 @@ local function FormatNumber(n)
 	return left .. (num:reverse():gsub("(%d%d%d)", "%1,"):reverse()) .. right
 end
 
-local function FormatDuration(sec)
-	sec = math.max(0, math.floor(tonumber(sec) or 0))
-	local h = math.floor(sec / 3600)
-	local m = math.floor((sec % 3600) / 60)
-	local s = sec % 60
-	if h > 0 then
-		return string.format("%02d:%02d:%02d", h, m, s)
-	end
-	return string.format("%02d:%02d", m, s)
-end
-
 -- ==========================================
--- DYNAMIC ISLAND: BOUNTY NHẬN / MẠNG HẠ / MẠNG BỊ HẠ (BẤM ĐỂ XEM CHI TIẾT)
+-- THANH ĐẾM BOUNTY ĐÃ NHẬN / NGƯỜI ĐÃ HẠ / SỐ LẦN BỊ HẠ
 -- ==========================================
 local HUD = {}
 local BountyStats = {
@@ -1641,7 +1629,6 @@ local function SetupHUD()
 	local BountyBase = nil
 	local BountyPending = nil
 	local LastSeenBounty = nil
-	local Expanded = false
 
 	local function GetMyBounty()
 		local stats = LocalPlayer:FindFirstChild("leaderstats")
@@ -1703,81 +1690,58 @@ local function SetupHUD()
 		gui.DisplayOrder = 100
 		gui.Parent = parent
 
-		local island = Instance.new("Frame")
-		island.Name = "StatsBar"
-		island.AnchorPoint = Vector2.new(0.5, 0)
-		island.Position = UDim2.new(0.5, 0, 0, 8)
-		island.Size = UDim2.new(0, 444, 0, 40)
-		island.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
-		island.BackgroundTransparency = 0.04
-		island.BorderSizePixel = 0
-		island.ClipsDescendants = true
-		island.Parent = gui
+		local bar = Instance.new("Frame")
+		bar.Name = "StatsBar"
+		bar.AnchorPoint = Vector2.new(0.5, 0)
+		bar.Position = UDim2.new(0.5, 0, 0, 8)
+		bar.Size = UDim2.new(0, 468, 0, 44)
+		bar.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+		bar.BackgroundTransparency = 0.12
+		bar.BorderSizePixel = 0
+		bar.Parent = gui
+		Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 10)
 
-		local corner = Instance.new("UICorner", island)
-		corner.CornerRadius = UDim.new(0, 20)
-
-		local stroke = Instance.new("UIStroke", island)
-		stroke.Thickness = 1.3
-		stroke.Color = Color3.fromRGB(255, 115, 35)
-		stroke.Transparency = 0.25
-
-		local pillRow = Instance.new("Frame")
-		pillRow.Name = "PillRow"
-		pillRow.BackgroundTransparency = 1
-		pillRow.Position = UDim2.new(0, 0, 0, 0)
-		pillRow.Size = UDim2.new(1, 0, 0, 40)
-		pillRow.Parent = island
-
-		local statusDot = Instance.new("Frame")
-		statusDot.Name = "StatusDot"
-		statusDot.AnchorPoint = Vector2.new(0, 0.5)
-		statusDot.Position = UDim2.new(0, 12, 0.5, 0)
-		statusDot.Size = UDim2.new(0, 8, 0, 8)
-		statusDot.BackgroundColor3 = Color3.fromRGB(80, 255, 145)
-		statusDot.BorderSizePixel = 0
-		statusDot.Parent = pillRow
-		Instance.new("UICorner", statusDot).CornerRadius = UDim.new(1, 0)
+		local stroke = Instance.new("UIStroke", bar)
+		stroke.Thickness = 1.2
+		stroke.Color = Color3.fromRGB(255, 110, 30)
+		stroke.Transparency = 0.35
 
 		local isEn = CurrentLanguage == "English"
 		local labels = {}
 		local columns = {
-			{ key = "Earned", title = isEn and "BOUNTY EARNED" or "BOUNTY NHẬN", color = Color3.fromRGB(80, 255, 145) },
-			{ key = "Kills", title = isEn and "KILLS" or "MẠNG HẠ", color = Color3.fromRGB(255, 175, 55) },
-			{ key = "Deaths", title = isEn and "DEATHS" or "MẠNG BỊ HẠ", color = Color3.fromRGB(255, 85, 85) },
+			{ key = "Earned", title = isEn and "BOUNTY EARNED" or "BOUNTY ĐÃ NHẬN", color = Color3.fromRGB(80, 255, 145) },
+			{ key = "Kills", title = isEn and "PLAYERS KILLED" or "NGƯỜI ĐÃ HẠ", color = Color3.fromRGB(255, 175, 55) },
+			{ key = "Deaths", title = isEn and "TIMES DIED" or "SỐ LẦN BỊ HẠ", color = Color3.fromRGB(255, 85, 85) },
 		}
-
-		local colWidth = 128
-		local startX = 26
 
 		for i, colInfo in ipairs(columns) do
 			local col = Instance.new("Frame")
 			col.Name = colInfo.key
 			col.BackgroundTransparency = 1
-			col.Position = UDim2.new(0, startX + (i - 1) * colWidth, 0, 3)
-			col.Size = UDim2.new(0, colWidth - 6, 0, 34)
-			col.Parent = pillRow
+			col.Position = UDim2.new(0, 10 + (i - 1) * 150, 0, 4)
+			col.Size = UDim2.new(0, 146, 0, 36)
+			col.Parent = bar
 
 			local caption = Instance.new("TextLabel")
 			caption.Name = "Caption"
 			caption.BackgroundTransparency = 1
 			caption.Position = UDim2.new(0, 0, 0, 0)
-			caption.Size = UDim2.new(1, 0, 0, 13)
+			caption.Size = UDim2.new(1, 0, 0, 14)
 			caption.Font = Enum.Font.GothamBold
 			caption.Text = colInfo.title
-			caption.TextSize = 8.5
-			caption.TextColor3 = Color3.fromRGB(165, 165, 180)
+			caption.TextSize = 9
+			caption.TextColor3 = Color3.fromRGB(165, 165, 175)
 			caption.TextXAlignment = Enum.TextXAlignment.Left
 			caption.Parent = col
 
 			local valLabel = Instance.new("TextLabel")
 			valLabel.Name = "Value"
 			valLabel.BackgroundTransparency = 1
-			valLabel.Position = UDim2.new(0, 0, 0, 13)
-			valLabel.Size = UDim2.new(1, 0, 0, 19)
+			valLabel.Position = UDim2.new(0, 0, 0, 14)
+			valLabel.Size = UDim2.new(1, 0, 0, 20)
 			valLabel.Font = Enum.Font.GothamBold
 			valLabel.Text = "0"
-			valLabel.TextSize = 13.5
+			valLabel.TextSize = 14
 			valLabel.TextColor3 = colInfo.color
 			valLabel.TextXAlignment = Enum.TextXAlignment.Left
 			valLabel.Parent = col
@@ -1786,102 +1750,18 @@ local function SetupHUD()
 
 			if i < #columns then
 				local sep = Instance.new("Frame")
-				sep.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
+				sep.BackgroundColor3 = Color3.fromRGB(65, 65, 75)
 				sep.BorderSizePixel = 0
-				sep.Position = UDim2.new(0, startX + i * colWidth - 4, 0, 8)
-				sep.Size = UDim2.new(0, 1, 0, 24)
-				sep.Parent = pillRow
+				sep.Position = UDim2.new(0, i * 150 + 4, 0, 8)
+				sep.Size = UDim2.new(0, 1, 0, 28)
+				sep.Parent = bar
 			end
 		end
 
-		local expandHint = Instance.new("TextLabel")
-		expandHint.Name = "ExpandHint"
-		expandHint.AnchorPoint = Vector2.new(1, 0.5)
-		expandHint.BackgroundTransparency = 1
-		expandHint.Position = UDim2.new(1, -12, 0.5, 0)
-		expandHint.Size = UDim2.new(0, 18, 0, 18)
-		expandHint.Font = Enum.Font.GothamBold
-		expandHint.Text = "⌄"
-		expandHint.TextSize = 14
-		expandHint.TextColor3 = Color3.fromRGB(185, 185, 200)
-		expandHint.Parent = pillRow
-
-		local divider = Instance.new("Frame")
-		divider.Name = "DetailDivider"
-		divider.BackgroundColor3 = Color3.fromRGB(52, 52, 66)
-		divider.BorderSizePixel = 0
-		divider.Position = UDim2.new(0, 14, 0, 44)
-		divider.Size = UDim2.new(1, -28, 0, 1)
-		divider.Visible = false
-		divider.Parent = island
-
-		local detailPanel = Instance.new("Frame")
-		detailPanel.Name = "DetailPanel"
-		detailPanel.BackgroundTransparency = 1
-		detailPanel.Position = UDim2.new(0, 14, 0, 50)
-		detailPanel.Size = UDim2.new(1, -28, 0, 108)
-		detailPanel.Visible = false
-		detailPanel.Parent = island
-
-		local detailRows = {}
-		local rowMeta = {
-			{ key = "BountyInfo", y = 0, color = Color3.fromRGB(225, 225, 238) },
-			{ key = "RatioTime", y = 22, color = Color3.fromRGB(190, 215, 255) },
-			{ key = "TargetInfo", y = 44, color = Color3.fromRGB(255, 195, 95) },
-			{ key = "StateServer", y = 66, color = Color3.fromRGB(145, 255, 185) },
-			{ key = "HintTip", y = 88, color = Color3.fromRGB(130, 130, 148) },
-		}
-
-		for _, r in ipairs(rowMeta) do
-			local lbl = Instance.new("TextLabel")
-			lbl.Name = r.key
-			lbl.BackgroundTransparency = 1
-			lbl.Position = UDim2.new(0, 0, 0, r.y)
-			lbl.Size = UDim2.new(1, 0, 0, 20)
-			lbl.Font = r.key == "HintTip" and Enum.Font.Gotham or Enum.Font.GothamMedium
-			lbl.Text = ""
-			lbl.TextSize = r.key == "HintTip" and 10.5 or 11.5
-			lbl.TextColor3 = r.color
-			lbl.TextXAlignment = Enum.TextXAlignment.Left
-			lbl.TextTruncate = Enum.TextTruncate.AtEnd
-			lbl.Parent = detailPanel
-			detailRows[r.key] = lbl
-		end
-
-		local clickBtn = Instance.new("TextButton")
-		clickBtn.Name = "ToggleButton"
-		clickBtn.BackgroundTransparency = 1
-		clickBtn.Size = UDim2.new(1, 0, 1, 0)
-		clickBtn.Text = ""
-		clickBtn.ZIndex = 10
-		clickBtn.Parent = island
-
-		local function ApplyIslandVisualState()
-			local targetSize = Expanded and UDim2.new(0, 468, 0, 166) or UDim2.new(0, 444, 0, 40)
-			local targetRadius = Expanded and 18 or 20
-			corner.CornerRadius = UDim.new(0, targetRadius)
-			expandHint.Text = Expanded and "⌃" or "⌄"
-			divider.Visible = Expanded
-			detailPanel.Visible = Expanded
-			TweenService:Create(island, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-				Size = targetSize,
-			}):Play()
-		end
-
-		clickBtn.MouseButton1Click:Connect(function()
-			Expanded = not Expanded
-			ApplyIslandVisualState()
-		end)
-
-		return gui, {
-			Columns = labels,
-			Details = detailRows,
-			StatusDot = statusDot,
-			Stroke = stroke,
-		}
+		return gui, labels
 	end
 
-	local _, HudRefs = CreateStatsBar()
+	local _, StatLabels = CreateStatsBar()
 
 	local function SetLabel(lbl, text)
 		if lbl and lbl.Text ~= text then
@@ -1891,75 +1771,19 @@ local function SetupHUD()
 
 	local function RefreshStatsUI()
 		SyncBountyDelta()
-		if not HudRefs then
-			_, HudRefs = CreateStatsBar()
+		if not StatLabels then
+			_, StatLabels = CreateStatsBar()
 		end
-		if HudRefs then
+		if StatLabels then
 			local isEn = CurrentLanguage == "English"
-			local labels = HudRefs.Columns
-			SetLabel(labels.Earned.Caption, isEn and "BOUNTY EARNED" or "BOUNTY NHẬN")
-			SetLabel(labels.Kills.Caption, isEn and "KILLS" or "MẠNG HẠ")
-			SetLabel(labels.Deaths.Caption, isEn and "DEATHS" or "MẠNG BỊ HẠ")
+			SetLabel(StatLabels.Earned.Caption, isEn and "BOUNTY EARNED" or "BOUNTY ĐÃ NHẬN")
+			SetLabel(StatLabels.Kills.Caption, isEn and "PLAYERS KILLED" or "NGƯỜI ĐÃ HẠ")
+			SetLabel(StatLabels.Deaths.Caption, isEn and "TIMES DIED" or "SỐ LẦN BỊ HẠ")
 
 			local prefix = BountyStats.Earned > 0 and "+" or ""
-			SetLabel(labels.Earned.Value, prefix .. FormatNumber(BountyStats.Earned))
-			SetLabel(labels.Kills.Value, tostring(BountyStats.Kills))
-			SetLabel(labels.Deaths.Value, tostring(BountyStats.Deaths))
-
-			local risk = IsBountyAtRisk()
-			if HudRefs.StatusDot then
-				HudRefs.StatusDot.BackgroundColor3 = risk and Color3.fromRGB(255, 75, 75)
-					or (Settings.AutoBounty and Color3.fromRGB(80, 255, 145) or Color3.fromRGB(255, 185, 55))
-			end
-			if HudRefs.Stroke then
-				HudRefs.Stroke.Color = risk and Color3.fromRGB(255, 65, 65) or Color3.fromRGB(255, 115, 35)
-			end
-
-			local details = HudRefs.Details
-			if details then
-				local curBounty = GetMyBounty()
-				local baseBounty = BountyBase or curBounty or 0
-				local ratio = BountyStats.Deaths > 0
-					and string.format("%.2f", BountyStats.Kills / BountyStats.Deaths)
-					or tostring(BountyStats.Kills)
-				local runtimeStr = FormatDuration(GetRunTime())
-				local stayStr = FormatDuration(Stay:Elapsed()) .. "/" .. FormatDuration(Stay:Limit())
-
-				local targetName = (CurrentTarget and CurrentTarget.Name) or (isEn and "None" or "Không có")
-				local targetDistStr = ""
-				local myHRP = GetHRP(LocalPlayer)
-				local tgHRP = CurrentTarget and GetHRP(CurrentTarget)
-				if myHRP and tgHRP then
-					targetDistStr = string.format(" (%dm)", math.floor((myHRP.Position - tgHRP.Position).Magnitude))
-				end
-
-				local stateText = risk
-					and (isEn and "Bounty At Risk" or "Nguy cơ mất Bounty")
-					or (Settings.AutoBounty and (isEn and "Auto Bounty: ON" or "Tự săn: Đang bật") or (isEn and "Auto Bounty: OFF" or "Tự săn: Đang tắt"))
-				local regionStr = tostring(Settings.ServerRegion or "Unknown")
-
-				if isEn then
-					SetLabel(details.BountyInfo, string.format("Current: %s  |  Start: %s",
-						curBounty and FormatNumber(curBounty) or "N/A", FormatNumber(baseBounty)))
-					SetLabel(details.RatioTime, string.format("K/D: %s  |  Runtime: %s  |  Stay: %s",
-						ratio, runtimeStr, stayStr))
-					SetLabel(details.TargetInfo, string.format("Target: %s%s  |  Weapon: %s",
-						targetName, targetDistStr, tostring(Settings.HoldWeapon or "Melee")))
-					SetLabel(details.StateServer, string.format("Status: %s  |  Region: %s",
-						stateText, regionStr))
-					SetLabel(details.HintTip, Expanded and "Tap to collapse Dynamic Island" or "Tap Dynamic Island for details")
-				else
-					SetLabel(details.BountyInfo, string.format("Hiện tại: %s  |  Ban đầu: %s",
-						curBounty and FormatNumber(curBounty) or "Không rõ", FormatNumber(baseBounty)))
-					SetLabel(details.RatioTime, string.format("K/D: %s  |  Chạy: %s  |  Ở lại: %s",
-						ratio, runtimeStr, stayStr))
-					SetLabel(details.TargetInfo, string.format("Mục tiêu: %s%s  |  Vũ khí: %s",
-						targetName, targetDistStr, tostring(Settings.HoldWeapon or "Melee")))
-					SetLabel(details.StateServer, string.format("Trạng thái: %s  |  Khu vực: %s",
-						stateText, regionStr))
-					SetLabel(details.HintTip, Expanded and "Nhấn để thu gọn Dynamic Island" or "Nhấn vào Dynamic Island để xem chi tiết")
-				end
-			end
+			SetLabel(StatLabels.Earned.Value, prefix .. FormatNumber(BountyStats.Earned))
+			SetLabel(StatLabels.Kills.Value, tostring(BountyStats.Kills))
+			SetLabel(StatLabels.Deaths.Value, tostring(BountyStats.Deaths))
 		end
 	end
 
