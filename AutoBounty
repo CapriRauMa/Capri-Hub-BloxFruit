@@ -172,6 +172,13 @@ local LangPairs = {
 	["自动保存"] = { vi = "Tự động lưu", en = "Auto Save" },
 	["界面控件缺失："] = { vi = "Thiếu thành phần giao diện: ", en = "Missing UI widgets: " },
 	["控件回调异常："] = { vi = "Lỗi callback thành phần: ", en = "Widget callback error: " },
+	["DC 服务器"] = { vi = "Máy chủ Discord", en = "DC Server" },
+	["点击复制 DC 链接"] = { vi = "Nhấn để sao chép link Discord", en = "Click to Copy DC Link" },
+	["复制成功"] = { vi = "Đã sao chép", en = "Copied" },
+	["已复制 DC 链接"] = { vi = "Đã sao chép link mời Discord", en = "DC link copied" },
+	["请加入我们的服务器"] = { vi = "Tham gia máy chủ Discord của chúng tôi", en = "Join our Discord server" },
+	["复制 Discord 邀请链接"] = { vi = "Sao chép link mời Discord", en = "Copy Discord Invite Link" },
+	["已复制 Discord 链接"] = { vi = "Đã sao chép link mời Discord", en = "Discord invite copied" },
 }
 
 local function T(text)
@@ -293,6 +300,7 @@ local Tabs = {
 	ESP = Window:Tab({ Title = "ESP" }),
 	Server = Window:Tab({ Title = T("服务器") }),
 	Settings = Window:Tab({ Title = T("设置") }),
+	Discord = Window:Tab({ Title = "Discord" }),
 }
 
 local AutoSaveStatus = { Tabs = 0, Wrapped = 0, Buttons = 0, Failed = {} }
@@ -3788,6 +3796,23 @@ local function CopyToClipboard(text)
 	end
 	return false
 end
+
+local DISCORD_INVITE_URL = "https://discord.gg/rjrhub"
+Tabs.Discord:Paragraph({
+	Title = "Capri Bounty · Discord",
+	Desc = T("请加入我们的服务器") .. "\n" .. DISCORD_INVITE_URL,
+	Buttons = {
+		{
+			Title = T("复制 Discord 邀请链接"),
+			Callback = function()
+				CopyToClipboard(DISCORD_INVITE_URL)
+				pcall(function()
+					WindUI:Notify({ Title = "Capri Bounty", Content = T("已复制 Discord 链接"), Duration = 3 })
+				end)
+			end,
+		},
+	},
+})
 
 Tabs.Settings:Button({
 	Title = T("导出配置到剪切板"),
