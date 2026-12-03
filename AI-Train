@@ -1,46 +1,24 @@
 --!strict
--- Capri AI & Combo Controller
--- Bổ sung: Tự động né địa hình (Terrain Avoidance) + Chạy trốn khi máu thấp (Low-HP Retreat)
+-- ============================================================================
+-- CAPRI HUB - FULL INTEGRATED SCRIPT (Capri.txt)
+-- Tương thích: Mobile Executor (Arceus X) & PC
+-- Chế độ mặc định: TẤT CẢ TÍNH NĂNG ĐỀU TẮT (Strict Opt-In)
+-- ============================================================================
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
 
+-- ============================================================================
+-- 1. CẤU TRÚC DỮ LIỆU & CÀI ĐẶT MẶC ĐỊNH (TẮT HOÀN TOÀN KHI KHỞI CHẠY)
+-- ============================================================================
 export type WeaponType = "Melee" | "Sword" | "Gun" | "Fruit"
-
-export type AISettings = {
-	Enabled: boolean,
-	FastAttackEnabled: boolean,
-	AutoMobilityEnabled: boolean,
-	SuperDashDistance: number,
-	SuperJumpHeight: number,
-	-- [MỚI] Tự động né địa hình khi bật AI PvP
-	TerrainAvoidanceEnabled: boolean,
-	ObstacleCheckDistance: number, -- Khoảng cách quét vật cản phía trước (studs)
-	ObstacleStepHeight: number, -- Độ cao bật nhảy/lướt lên để vượt chướng ngại vật
-	-- [MỚI] Tự động chạy trốn giữ mạng theo ngưỡng % máu
-	RetreatEnabled: boolean,
-	RetreatHealthPercent: number, -- Ngưỡng % máu kích hoạt chạy trốn (ví dụ: 25 = 25% máu)
-	SafeHealthPercent: number, -- Ngưỡng % máu hồi lại để quay trở lại đánh (ví dụ: 55%)
-	RetreatSafeDistance: number, -- Khoảng cách an toàn tối thiểu muốn giữ với kẻ địch
-	-- Aim & Camera
-	ClientAimEnabled: boolean,
-	AimTargetMode: "Closest" | "LowestHP" | "All",
-	ForceCameraLockOnSelectedSkills: boolean,
-	ComboLoop: boolean,
-	StepDelay: number,
-}
-
-export type SkillSelectionMap = {
-	Melee: { [string]: boolean },
-	Sword: { [string]: boolean },
-	Gun: { [string]: boolean },
-	Fruit: { [string]: boolean },
-}
 
 local WEAPON_KEYS: { [WeaponType]: { string } } = {
 	Melee = { "Z", "X", "C" },
@@ -49,37 +27,38 @@ local WEAPON_KEYS: { [WeaponType]: { string } } = {
 	Fruit = { "Z", "X", "C", "V", "F" },
 }
 
--- Mọi tính năng đều OFF mặc định; người dùng chủ động bật trên UI
-local Settings: AISettings = {
-	Enabled = false,
-	FastAttackEnabled = false,
-	AutoMobilityEnabled = false,
-	SuperDashDistance = 65,
-	SuperJumpHeight = 28,
-	-- Cài đặt né địa hình
+local Settings = {
+	Enabled = false, -- Bật/Tắt AI PvP tổng
+	FastAttackEnabled = false, -- Mặc định OFF, chỉ bật khi người dùng bấm
+	AutoMobilityEnabled = false, -- Cho phép dùng Super Dash / Super Jump khi địch cao hoặc xa
+	SuperDashDistance = 65, -- Khoảng cách ngang kích hoạt Super Dash
+	SuperJumpHeight = 28, -- Độ cao chênh lệch kích hoạt Super Jump
+	-- Né địa hình
 	TerrainAvoidanceEnabled = false,
 	ObstacleCheckDistance = 14,
 	ObstacleStepHeight = 32,
-	-- Cài đặt chạy trốn giữ mạng
+	-- Chạy trốn giữ mạng theo ngưỡng máu
 	RetreatEnabled = false,
-	RetreatHealthPercent = 25, -- Máu <= 25% sẽ tự động rút lui
-	SafeHealthPercent = 55, -- Hồi lên >= 55% mới quay lại giao tranh
+	RetreatHealthPercent = 25, -- Ngưỡng % máu bắt đầu chạy trốn
+	SafeHealthPercent = 55, -- Ngưỡng % máu hồi lại để quay lại đánh
 	RetreatSafeDistance = 140,
-	-- Cài đặt Aim & Combo
+	-- Aim & Camera
 	ClientAimEnabled = false,
-	AimTargetMode = "Closest",
+	AimTargetMode = "Closest", -- "Closest" | "LowestHP" | "All"
 	ForceCameraLockOnSelectedSkills = true,
 	ComboLoop = true,
 	StepDelay = 0.22,
 }
 
-local SelectedSkills: SkillSelectionMap = {
+-- Bảng lưu các nút chiêu được chọn (tất cả mặc định false)
+local SelectedSkills: { [WeaponType]: { [string]: boolean } } = {
 	Melee = { Z = false, X = false, C = false },
 	Sword = { Z = false, X = false },
 	Gun = { Z = false, X = false },
 	Fruit = { Z = false, X = false, C = false, V = false, F = false },
 }
 
+-- Thứ tự combo cố định theo chỉ thị (không random từ đầu)
 local OrderedComboSequence: { { weapon: WeaponType, key: string } } = {
 	{ weapon = "Melee", key = "Z" },
 	{ weapon = "Melee", key = "X" },
@@ -95,9 +74,10 @@ local OrderedComboSequence: { { weapon: WeaponType, key: string } } = {
 	{ weapon = "Fruit", key = "F" },
 }
 
+-- ============================================================================
+-- 2. CONTROLLER XỬ LÝ LOGIC AI PVP, COMBO, NÉ ĐỊA HÌNH & CHẠY TRỐN
+-- ============================================================================
 local CapriController = {}
-CapriController.Settings = Settings
-
 local isRunningCombo = false
 local isRetreating = false
 local lastMobilityTime = 0
@@ -118,7 +98,28 @@ local function getHumanoid(character: Model?): Humanoid?
 	return character:FindFirstChildOfClass("Humanoid")
 end
 
--- Kiểm tra trạng thái chạy trốn dựa trên ngưỡng máu trong AI Setting
+function CapriController.HasAnySelectedSkill(): boolean
+	for weaponType, keys in pairs(WEAPON_KEYS) do
+		for _, keyName in ipairs(keys) do
+			if SelectedSkills[weaponType][keyName] == true then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function CapriController.BuildOrderedActiveCombo(): { { weapon: WeaponType, key: string } }
+	local activeList: { { weapon: WeaponType, key: string } } = {}
+	for _, step in ipairs(OrderedComboSequence) do
+		local validKeys = WEAPON_KEYS[step.weapon]
+		if table.find(validKeys, step.key) ~= nil and SelectedSkills[step.weapon][step.key] == true then
+			table.insert(activeList, { weapon = step.weapon, key = step.key })
+		end
+	end
+	return activeList
+end
+
 function CapriController.UpdateRetreatState(): boolean
 	if not Settings.Enabled or not Settings.RetreatEnabled then
 		isRetreating = false
@@ -132,7 +133,6 @@ function CapriController.UpdateRetreatState(): boolean
 	end
 
 	local hpPercent = (hum.Health / hum.MaxHealth) * 100
-
 	if hpPercent <= Settings.RetreatHealthPercent then
 		isRetreating = true
 	elseif isRetreating and hpPercent >= math.max(Settings.SafeHealthPercent, Settings.RetreatHealthPercent + 5) then
@@ -142,7 +142,6 @@ function CapriController.UpdateRetreatState(): boolean
 	return isRetreating
 end
 
--- Tự động né địa hình (tường, vách đá, nước sâu, vật cản trước mặt)
 local function handleTerrainAvoidance(moveDirection: Vector3?)
 	if not Settings.Enabled or not Settings.TerrainAvoidanceEnabled then
 		return
@@ -160,16 +159,20 @@ local function handleTerrainAvoidance(moveDirection: Vector3?)
 		return
 	end
 
-	local forwardDir = if moveDirection and moveDirection.Magnitude > 0.05
-		then Vector3.new(moveDirection.X, 0, moveDirection.Z).Unit
-		else Vector3.new(myRoot.CFrame.LookVector.X, 0, myRoot.CFrame.LookVector.Z).Unit
+	local flatDir = if moveDirection and moveDirection.Magnitude > 0.05
+		then Vector3.new(moveDirection.X, 0, moveDirection.Z)
+		else Vector3.new(myRoot.CFrame.LookVector.X, 0, myRoot.CFrame.LookVector.Z)
+
+	if flatDir.Magnitude < 0.01 then
+		return
+	end
+	local forwardDir = flatDir.Unit
 
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	rayParams.FilterDescendantsInstances = { char }
 	rayParams.IgnoreWater = false
 
-	-- 1. Quét vật cản ngang tầm ngực/chân phía trước
 	local originMid = myRoot.Position
 	local originLow = myRoot.Position - Vector3.new(0, 2, 0)
 	local checkDist = Settings.ObstacleCheckDistance
@@ -177,7 +180,6 @@ local function handleTerrainAvoidance(moveDirection: Vector3?)
 	local hitMid = Workspace:Raycast(originMid, forwardDir * checkDist, rayParams)
 	local hitLow = Workspace:Raycast(originLow, forwardDir * checkDist, rayParams)
 
-	-- 2. Quét hố sâu / mặt nước bên dưới phía trước
 	local aheadPos = myRoot.Position + (forwardDir * (checkDist * 0.8))
 	local downHit = Workspace:Raycast(aheadPos, Vector3.new(0, -18, 0), rayParams)
 	local isWaterAhead = downHit ~= nil and downHit.Material == Enum.Material.Water
@@ -185,7 +187,6 @@ local function handleTerrainAvoidance(moveDirection: Vector3?)
 	if hitMid or hitLow or isWaterAhead then
 		lastAvoidTime = now
 
-		-- Kiểm tra trái / phải để lách ngang nếu bị chắn tường cao
 		local rightDir = forwardDir:Cross(Vector3.new(0, 1, 0)).Unit
 		local hitRight = Workspace:Raycast(originMid, rightDir * checkDist, rayParams)
 		local hitLeft = Workspace:Raycast(originMid, -rightDir * checkDist, rayParams)
@@ -197,7 +198,6 @@ local function handleTerrainAvoidance(moveDirection: Vector3?)
 			strafeDir = -rightDir
 		end
 
-		-- Bật nhảy vượt địa hình + lách hướng trống
 		myHum:ChangeState(Enum.HumanoidStateType.Jumping)
 		local currentVel = myRoot.AssemblyLinearVelocity
 		myRoot.AssemblyLinearVelocity = Vector3.new(
@@ -208,7 +208,6 @@ local function handleTerrainAvoidance(moveDirection: Vector3?)
 	end
 end
 
--- Thực thi chạy trốn khỏi kẻ địch gần nhất để giữ mạng
 local function executeRetreat(targetModel: Model?)
 	local char = LocalPlayer.Character
 	local myRoot = getRootPart(char)
@@ -232,7 +231,6 @@ local function executeRetreat(targetModel: Model?)
 		end
 	end
 
-	-- Luôn chạy né địa hình trong lúc rút lui để không bị kẹt tường/vách đá
 	handleTerrainAvoidance(awayDir)
 
 	if distToEnemy < Settings.RetreatSafeDistance then
@@ -246,52 +244,6 @@ local function executeRetreat(targetModel: Model?)
 			myRoot.AssemblyLinearVelocity = (awayDir * 125) + Vector3.new(0, 48, 0)
 		end
 	end
-end
-
-function CapriController.HasAnySelectedSkill(): boolean
-	for weaponType, keys in pairs(WEAPON_KEYS) do
-		local weaponMap = SelectedSkills[weaponType]
-		for _, keyName in ipairs(keys) do
-			if weaponMap[keyName] == true then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-function CapriController.SetSkillSelected(weapon: WeaponType, key: string, selected: boolean)
-	local upperKey = string.upper(key)
-	if SelectedSkills[weapon] and SelectedSkills[weapon][upperKey] ~= nil then
-		SelectedSkills[weapon][upperKey] = selected
-	end
-end
-
-function CapriController.SelectAllSkills(selected: boolean, targetWeapon: WeaponType?)
-	if targetWeapon then
-		for _, keyName in ipairs(WEAPON_KEYS[targetWeapon]) do
-			SelectedSkills[targetWeapon][keyName] = selected
-		end
-		return
-	end
-
-	for weaponType, keys in pairs(WEAPON_KEYS) do
-		for _, keyName in ipairs(keys) do
-			SelectedSkills[weaponType][keyName] = selected
-		end
-	end
-end
-
-function CapriController.BuildOrderedActiveCombo(): { { weapon: WeaponType, key: string } }
-	local activeList: { { weapon: WeaponType, key: string } } = {}
-	for _, step in ipairs(OrderedComboSequence) do
-		local validKeys = WEAPON_KEYS[step.weapon]
-		local isValidKey = table.find(validKeys, step.key) ~= nil
-		if isValidKey and SelectedSkills[step.weapon][step.key] == true then
-			table.insert(activeList, { weapon = step.weapon, key = step.key })
-		end
-	end
-	return activeList
 end
 
 function CapriController.FindTarget(): Model?
@@ -315,7 +267,7 @@ function CapriController.FindTarget(): Model?
 						bestTarget = plr.Character
 					end
 				else
-					-- Bao gồm cả "Closest" và "All"
+					-- "Closest" hoặc "All"
 					if dist < bestScore then
 						bestScore = dist
 						bestTarget = plr.Character
@@ -468,7 +420,6 @@ function CapriController.StartOrderedCombo()
 
 	task.spawn(function()
 		while Settings.Enabled and isRunningCombo do
-			-- Nếu đang trong trạng thái chạy trốn giữ mạng -> tạm dừng tung combo
 			if CapriController.UpdateRetreatState() then
 				task.wait(0.15)
 				continue
@@ -513,6 +464,512 @@ function CapriController.StopOrderedCombo()
 	end
 end
 
+-- ============================================================================
+-- 3. GIAO DIỆN CAPRI HUB (SCREENGUI CHO MOBILE / PC)
+-- ============================================================================
+local guiParent = pcall(function() return CoreGui.Name end) and CoreGui or LocalPlayer:WaitForChild("PlayerGui")
+local oldGui = guiParent:FindFirstChild("CapriHubGui")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CapriHubGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = guiParent
+
+-- Nút mở/đóng nổi (Icon Capri)
+local ToggleBubble = Instance.new("ImageButton")
+ToggleBubble.Name = "CapriToggle"
+ToggleBubble.Size = UDim2.new(0, 48, 0, 48)
+ToggleBubble.Position = UDim2.new(0, 16, 0.25, 0)
+ToggleBubble.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+ToggleBubble.Image = "rbxassetid://2075594493"
+ToggleBubble.Parent = ScreenGui
+
+local bubbleCorner = Instance.new("UICorner")
+bubbleCorner.CornerRadius = UDim.new(1, 0)
+bubbleCorner.Parent = ToggleBubble
+
+local bubbleStroke = Instance.new("UIStroke")
+bubbleStroke.Color = Color3.fromRGB(0, 210, 255)
+bubbleStroke.Thickness = 2
+bubbleStroke.Parent = ToggleBubble
+
+-- Khung chính Capri Hub
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 470, 0, 320)
+MainFrame.Position = UDim2.new(0.5, -235, 0.5, -160)
+MainFrame.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = MainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(45, 58, 82)
+mainStroke.Thickness = 1.5
+mainStroke.Parent = MainFrame
+
+-- Ảnh nền menu Capri
+local BgImage = Instance.new("ImageLabel")
+BgImage.Size = UDim2.new(1, 0, 1, 0)
+BgImage.BackgroundTransparency = 1
+BgImage.Image = "rbxassetid://85504882536293"
+BgImage.ImageTransparency = 0.86
+BgImage.ScaleType = Enum.ScaleType.Crop
+BgImage.ZIndex = 0
+BgImage.Parent = MainFrame
+
+local bgCorner = Instance.new("UICorner")
+bgCorner.CornerRadius = UDim.new(0, 12)
+bgCorner.Parent = BgImage
+
+-- Thanh tiêu đề
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Color3.fromRGB(24, 29, 41)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+
+local topCorner = Instance.new("UICorner")
+topCorner.CornerRadius = UDim.new(0, 12)
+topCorner.Parent = TopBar
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -90, 1, 0)
+TitleLabel.Position = UDim2.new(0, 14, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "CAPRI HUB  |  AI PvP & Ordered Combo"
+TitleLabel.TextColor3 = Color3.fromRGB(235, 242, 255)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 14
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TopBar
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 28, 0, 28)
+CloseBtn.Position = UDim2.new(1, -34, 0, 5)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 55, 70)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 13
+CloseBtn.Parent = TopBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+ToggleBubble.MouseButton1Click:Connect(function()
+	MainFrame.Visible = not MainFrame.Visible
+end)
+CloseBtn.MouseButton1Click:Connect(function()
+	MainFrame.Visible = false
+end)
+
+-- Thanh Tab bên trái
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(0, 118, 1, -46)
+TabBar.Position = UDim2.new(0, 8, 0, 42)
+TabBar.BackgroundColor3 = Color3.fromRGB(21, 25, 36)
+TabBar.BorderSizePixel = 0
+TabBar.Parent = MainFrame
+Instance.new("UICorner", TabBar).CornerRadius = UDim.new(0, 8)
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tabLayout.Parent = TabBar
+
+local tabPad = Instance.new("UIPadding")
+tabPad.PaddingTop = UDim.new(0, 8)
+tabPad.Parent = TabBar
+
+-- Khung nội dung bên phải
+local PageContainer = Instance.new("Frame")
+PageContainer.Size = UDim2.new(1, -138, 1, -46)
+PageContainer.Position = UDim2.new(0, 130, 0, 42)
+PageContainer.BackgroundColor3 = Color3.fromRGB(21, 25, 36)
+PageContainer.BackgroundTransparency = 0.25
+PageContainer.BorderSizePixel = 0
+PageContainer.Parent = MainFrame
+Instance.new("UICorner", PageContainer).CornerRadius = UDim.new(0, 8)
+
+local pages: { [string]: ScrollingFrame } = {}
+local tabButtons: { [string]: TextButton } = {}
+
+local function createPage(name: string, labelText: string): ScrollingFrame
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -12, 0, 34)
+	btn.BackgroundColor3 = Color3.fromRGB(32, 39, 56)
+	btn.Text = labelText
+	btn.TextColor3 = Color3.fromRGB(200, 210, 230)
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 12
+	btn.Parent = TabBar
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	local page = Instance.new("ScrollingFrame")
+	page.Size = UDim2.new(1, -12, 1, -12)
+	page.Position = UDim2.new(0, 6, 0, 6)
+	page.BackgroundTransparency = 1
+	page.BorderSizePixel = 0
+	page.ScrollBarThickness = 4
+	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.Visible = false
+	page.Parent = PageContainer
+
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 7)
+	list.Parent = page
+
+	pages[name] = page
+	tabButtons[name] = btn
+
+	btn.MouseButton1Click:Connect(function()
+		for k, p in pairs(pages) do
+			p.Visible = (k == name)
+			tabButtons[k].BackgroundColor3 = if k == name
+				then Color3.fromRGB(0, 145, 215)
+				else Color3.fromRGB(32, 39, 56)
+			tabButtons[k].TextColor3 = if k == name
+				then Color3.new(1, 1, 1)
+				else Color3.fromRGB(200, 210, 230)
+		end
+	end)
+
+	return page
+end
+
+-- Hàm tạo Toggle chuẩn trên UI
+local function addToggle(parent: Instance, text: string, defaultState: boolean, callback: (boolean) -> ())
+	local state = defaultState
+	local row = Instance.new("TextButton")
+	row.Size = UDim2.new(1, -6, 0, 32)
+	row.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
+	row.Text = ""
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -62, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = text
+	lbl.TextColor3 = Color3.fromRGB(225, 232, 245)
+	lbl.Font = Enum.Font.Gotham
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local badge = Instance.new("TextLabel")
+	badge.Size = UDim2.new(0, 44, 0, 20)
+	badge.Position = UDim2.new(1, -52, 0.5, -10)
+	badge.Font = Enum.Font.GothamBold
+	badge.TextSize = 11
+	badge.TextColor3 = Color3.new(1, 1, 1)
+	badge.Parent = row
+	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 5)
+
+	local function refresh()
+		badge.Text = if state then "ON" else "OFF"
+		badge.BackgroundColor3 = if state then Color3.fromRGB(34, 185, 105) else Color3.fromRGB(95, 105, 125)
+	end
+	refresh()
+
+	row.MouseButton1Click:Connect(function()
+		state = not state
+		refresh()
+		callback(state)
+	end)
+
+	return function(newState: boolean)
+		state = newState
+		refresh()
+	end
+end
+
+-- Hàm tạo ô chỉnh thông số (Stepper - / +) cho AI Setting
+local function addNumberAdjuster(parent: Instance, labelText: string, initialVal: number, step: number, minVal: number, maxVal: number, suffix: string, onChanged: (number) -> ())
+	local currentVal = initialVal
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 34)
+	row.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -130, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(225, 232, 245)
+	lbl.Font = Enum.Font.Gotham
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local minusBtn = Instance.new("TextButton")
+	minusBtn.Size = UDim2.new(0, 26, 0, 24)
+	minusBtn.Position = UDim2.new(1, -122, 0.5, -12)
+	minusBtn.BackgroundColor3 = Color3.fromRGB(48, 58, 80)
+	minusBtn.Text = "-"
+	minusBtn.TextColor3 = Color3.new(1, 1, 1)
+	minusBtn.Font = Enum.Font.GothamBold
+	minusBtn.TextSize = 14
+	minusBtn.Parent = row
+	Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 5)
+
+	local valLbl = Instance.new("TextLabel")
+	valLbl.Size = UDim2.new(0, 58, 0, 24)
+	valLbl.Position = UDim2.new(1, -92, 0.5, -12)
+	valLbl.BackgroundTransparency = 1
+	valLbl.Text = tostring(currentVal) .. suffix
+	valLbl.TextColor3 = Color3.fromRGB(0, 215, 255)
+	valLbl.Font = Enum.Font.GothamBold
+	valLbl.TextSize = 12
+	valLbl.Parent = row
+
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.Size = UDim2.new(0, 26, 0, 24)
+	plusBtn.Position = UDim2.new(1, -32, 0.5, -12)
+	plusBtn.BackgroundColor3 = Color3.fromRGB(48, 58, 80)
+	plusBtn.Text = "+"
+	plusBtn.TextColor3 = Color3.new(1, 1, 1)
+	plusBtn.Font = Enum.Font.GothamBold
+	plusBtn.TextSize = 14
+	plusBtn.Parent = row
+	Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(0, 5)
+
+	local function update(val: number)
+		currentVal = math.clamp(val, minVal, maxVal)
+		valLbl.Text = tostring(currentVal) .. suffix
+		onChanged(currentVal)
+	end
+
+	minusBtn.MouseButton1Click:Connect(function()
+		update(currentVal - step)
+	end)
+	plusBtn.MouseButton1Click:Connect(function()
+		update(currentVal + step)
+	end)
+end
+
+-- ============================================================================
+-- TẠO CÁC TAB CHỨC NĂNG
+-- ============================================================================
+local CombatPage = createPage("Combat", "AI PvP & Aim")
+local SkillPage = createPage("Skills", "Chọn Chiêu")
+local AISettingPage = createPage("AISetting", "AI Setting")
+
+-- --- TAB 1: AI PvP & Aim ---
+addToggle(CombatPage, "Bật AI PvP (Chạy Combo Theo Thứ Tự)", false, function(on)
+	Settings.Enabled = on
+	if on then
+		CapriController.StartOrderedCombo()
+	else
+		CapriController.StopOrderedCombo()
+	end
+end)
+
+addToggle(CombatPage, "Fast Attack (Không tự bật)", false, function(on)
+	Settings.FastAttackEnabled = on
+end)
+
+addToggle(CombatPage, "Client Aim Player (Ghim mục tiêu chuẩn)", false, function(on)
+	Settings.ClientAimEnabled = on
+end)
+
+addToggle(CombatPage, "Bắt buộc Lock Camera khi đã chọn chiêu", true, function(on)
+	Settings.ForceCameraLockOnSelectedSkills = on
+	if not on and Camera and Camera.CameraType == Enum.CameraType.Scriptable then
+		Camera.CameraType = Enum.CameraType.Custom
+	end
+end)
+
+-- Nút chọn chế độ ưu tiên mục tiêu (Closest / LowestHP / All)
+local AimModeBtn = Instance.new("TextButton")
+AimModeBtn.Size = UDim2.new(1, -6, 0, 32)
+AimModeBtn.BackgroundColor3 = Color3.fromRGB(36, 46, 68)
+AimModeBtn.Text = "Ưu Tiên Mục Tiêu: Gần Nhất (Closest)"
+AimModeBtn.TextColor3 = Color3.fromRGB(255, 225, 115)
+AimModeBtn.Font = Enum.Font.GothamSemibold
+AimModeBtn.TextSize = 12
+AimModeBtn.Parent = CombatPage
+Instance.new("UICorner", AimModeBtn).CornerRadius = UDim.new(0, 6)
+
+local aimModes = { "Closest", "LowestHP", "All" }
+local aimModeLabels = {
+	Closest = "Ưu Tiên Mục Tiêu: Gần Nhất (Closest)",
+	LowestHP = "Ưu Tiên Mục Tiêu: Máu Thấp Nhất (LowestHP)",
+	All = "Ưu Tiên Mục Tiêu: Tất Cả (All)",
+}
+local aimIdx = 1
+AimModeBtn.MouseButton1Click:Connect(function()
+	aimIdx = (aimIdx % #aimModes) + 1
+	local mode = aimModes[aimIdx]
+	Settings.AimTargetMode = mode
+	AimModeBtn.Text = aimModeLabels[mode]
+end)
+
+-- --- TAB 2: CHỌN CHIÊU (NÚT BẤM TRỰC QUAN + CHỌN TẤT CẢ) ---
+local skillButtonRefreshers: { () -> () } = {}
+
+local SelectAllGlobalBtn = Instance.new("TextButton")
+SelectAllGlobalBtn.Size = UDim2.new(1, -6, 0, 32)
+SelectAllGlobalBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 210)
+SelectAllGlobalBtn.Text = "Chọn Tất Cả Chiêu / Bỏ Chọn Tất Cả"
+SelectAllGlobalBtn.TextColor3 = Color3.new(1, 1, 1)
+SelectAllGlobalBtn.Font = Enum.Font.GothamBold
+SelectAllGlobalBtn.TextSize = 12
+SelectAllGlobalBtn.Parent = SkillPage
+Instance.new("UICorner", SelectAllGlobalBtn).CornerRadius = UDim.new(0, 6)
+
+local globalAllState = false
+SelectAllGlobalBtn.MouseButton1Click:Connect(function()
+	globalAllState = not globalAllState
+	for weaponType, keys in pairs(WEAPON_KEYS) do
+		for _, k in ipairs(keys) do
+			SelectedSkills[weaponType][k] = globalAllState
+		end
+	end
+	for _, fn in ipairs(skillButtonRefreshers) do
+		fn()
+	end
+end)
+
+local weaponOrder: { WeaponType } = { "Melee", "Sword", "Gun", "Fruit" }
+for _, wType in ipairs(weaponOrder) do
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, -6, 0, 66)
+	card.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
+	card.Parent = SkillPage
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 6)
+
+	local header = Instance.new("TextLabel")
+	header.Size = UDim2.new(0.55, 0, 0, 24)
+	header.Position = UDim2.new(0, 10, 0, 4)
+	header.BackgroundTransparency = 1
+	header.Text = wType .. " (" .. table.concat(WEAPON_KEYS[wType], ", ") .. ")"
+	header.TextColor3 = Color3.fromRGB(130, 215, 255)
+	header.Font = Enum.Font.GothamBold
+	header.TextSize = 12
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.Parent = card
+
+	local allWeaponBtn = Instance.new("TextButton")
+	allWeaponBtn.Size = UDim2.new(0, 82, 0, 20)
+	allWeaponBtn.Position = UDim2.new(1, -90, 0, 5)
+	allWeaponBtn.BackgroundColor3 = Color3.fromRGB(48, 60, 84)
+	allWeaponBtn.Text = "Chọn tất cả"
+	allWeaponBtn.TextColor3 = Color3.new(1, 1, 1)
+	allWeaponBtn.Font = Enum.Font.GothamSemibold
+	allWeaponBtn.TextSize = 11
+	allWeaponBtn.Parent = card
+	Instance.new("UICorner", allWeaponBtn).CornerRadius = UDim.new(0, 5)
+
+	local keysRow = Instance.new("Frame")
+	keysRow.Size = UDim2.new(1, -16, 0, 28)
+	keysRow.Position = UDim2.new(0, 10, 0, 32)
+	keysRow.BackgroundTransparency = 1
+	keysRow.Parent = card
+
+	local rowLayout = Instance.new("UIListLayout")
+	rowLayout.FillDirection = Enum.FillDirection.Horizontal
+	rowLayout.Padding = UDim.new(0, 8)
+	rowLayout.Parent = keysRow
+
+	local localRefreshers: { () -> () } = {}
+
+	for _, keyName in ipairs(WEAPON_KEYS[wType]) do
+		local kBtn = Instance.new("TextButton")
+		kBtn.Size = UDim2.new(0, 42, 0, 26)
+		kBtn.Text = keyName
+		kBtn.Font = Enum.Font.GothamBold
+		kBtn.TextSize = 12
+		kBtn.TextColor3 = Color3.new(1, 1, 1)
+		kBtn.Parent = keysRow
+		Instance.new("UICorner", kBtn).CornerRadius = UDim.new(0, 5)
+
+		local function refreshBtn()
+			local isSelected = SelectedSkills[wType][keyName]
+			kBtn.BackgroundColor3 = if isSelected
+				then Color3.fromRGB(34, 185, 105)
+				else Color3.fromRGB(52, 60, 78)
+		end
+		refreshBtn()
+		table.insert(localRefreshers, refreshBtn)
+		table.insert(skillButtonRefreshers, refreshBtn)
+
+		kBtn.MouseButton1Click:Connect(function()
+			SelectedSkills[wType][keyName] = not SelectedSkills[wType][keyName]
+			refreshBtn()
+		end)
+	end
+
+	allWeaponBtn.MouseButton1Click:Connect(function()
+		local allOn = true
+		for _, k in ipairs(WEAPON_KEYS[wType]) do
+			if not SelectedSkills[wType][k] then
+				allOn = false
+				break
+			end
+		end
+		local targetState = not allOn
+		for _, k in ipairs(WEAPON_KEYS[wType]) do
+			SelectedSkills[wType][k] = targetState
+		end
+		for _, fn in ipairs(localRefreshers) do
+			fn()
+		end
+	end)
+end
+
+-- --- TAB 3: AI SETTING (SUPER DASH/JUMP, NÉ ĐỊA HÌNH, CHẠY TRỐN GIỮ MẠNG) ---
+addToggle(AISettingPage, "Dùng Super Dash & Super Jump khi địch cao/xa", false, function(on)
+	Settings.AutoMobilityEnabled = on
+end)
+
+addNumberAdjuster(AISettingPage, "Khoảng cách dùng Super Dash", Settings.SuperDashDistance, 5, 20, 250, "m", function(val)
+	Settings.SuperDashDistance = val
+end)
+
+addNumberAdjuster(AISettingPage, "Độ cao dùng Super Jump", Settings.SuperJumpHeight, 4, 10, 150, "m", function(val)
+	Settings.SuperJumpHeight = val
+end)
+
+addToggle(AISettingPage, "Tự động né địa hình khi AI PvP bật", false, function(on)
+	Settings.TerrainAvoidanceEnabled = on
+end)
+
+addNumberAdjuster(AISettingPage, "Tầm quét vật cản địa hình", Settings.ObstacleCheckDistance, 2, 6, 40, "m", function(val)
+	Settings.ObstacleCheckDistance = val
+end)
+
+addToggle(AISettingPage, "Chạy trốn giữ mạng khi máu thấp", false, function(on)
+	Settings.RetreatEnabled = on
+end)
+
+addNumberAdjuster(AISettingPage, "Ngưỡng % máu kích hoạt chạy trốn", Settings.RetreatHealthPercent, 5, 5, 80, "%", function(val)
+	Settings.RetreatHealthPercent = val
+end)
+
+addNumberAdjuster(AISettingPage, "Ngưỡng % máu hồi lại để đánh tiếp", Settings.SafeHealthPercent, 5, 15, 95, "%", function(val)
+	Settings.SafeHealthPercent = val
+end)
+
+-- Mặc định mở tab đầu tiên khi hiển thị UI
+pages["Combat"].Visible = true
+tabButtons["Combat"].BackgroundColor3 = Color3.fromRGB(0, 145, 215)
+tabButtons["Combat"].TextColor3 = Color3.new(1, 1, 1)
+
+-- ============================================================================
+-- 4. VÒNG LẶP RENDERSTEPPED THỰC THI REALTIME
+-- ============================================================================
 RunService.RenderStepped:Connect(function()
 	if not Settings.Enabled then
 		return
@@ -520,7 +977,7 @@ RunService.RenderStepped:Connect(function()
 
 	local target = CapriController.FindTarget()
 
-	-- Ưu tiên kiểm tra ngưỡng máu chạy trốn giữ mạng trước tiên
+	-- Ưu tiên kiểm tra ngưỡng máu chạy trốn giữ mạng
 	if CapriController.UpdateRetreatState() then
 		if Camera and Camera.CameraType == Enum.CameraType.Scriptable then
 			Camera.CameraType = Enum.CameraType.Custom
@@ -540,5 +997,3 @@ RunService.RenderStepped:Connect(function()
 	handleMobility(target)
 	handleFastAttack()
 end)
-
-return CapriController
