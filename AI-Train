@@ -236,11 +236,18 @@ local CapriDefaults = {
     AI_ForceCameraLockOnSelectedSkills = true,
     AI_ComboLoop = true,
     AI_StepDelay = 0.22,
+    AI_CustomComboOrder = "Zfruit Xfruit Zsword Xsword",
     AI_SelectedSkills = {
         Melee = { Z = false, X = false, C = false },
         Sword = { Z = false, X = false },
         Gun = { Z = false, X = false },
         Fruit = { Z = false, X = false, C = false, V = false, F = false },
+    },
+    AI_SkillRanges = {
+        Melee = { Z = 120, X = 120, C = 120 },
+        Sword = { Z = 180, X = 180 },
+        Gun = { Z = 350, X = 350 },
+        Fruit = { Z = 250, X = 250, C = 250, V = 300, F = 200 },
     },
 
     -- Server
@@ -346,17 +353,21 @@ end
 local function CollectCapriConfig()
     local payload = {}
     for k in pairs(CapriDefaults) do
-        if k == "AI_SelectedSkills" and type(_G[k]) == "table" then
-            local copySkills = {}
+        if (k == "AI_SelectedSkills" or k == "AI_SkillRanges") and type(_G[k]) == "table" then
+            local copyMap = {}
             for wType, keys in pairs(_G[k]) do
                 if type(keys) == "table" then
-                    copySkills[wType] = {}
+                    copyMap[wType] = {}
                     for keyName, val in pairs(keys) do
-                        copySkills[wType][keyName] = (val == true)
+                        if k == "AI_SkillRanges" then
+                            copyMap[wType][keyName] = math.clamp(tonumber(val) or 150, 5, 3000)
+                        else
+                            copyMap[wType][keyName] = (val == true)
+                        end
                     end
                 end
             end
-            payload[k] = copySkills
+            payload[k] = copyMap
         else
             payload[k] = _G[k]
         end
@@ -405,6 +416,22 @@ local function LoadCapriConfig()
                             for keyName, val in pairs(keys) do
                                 if _G.AI_SelectedSkills[wType][keyName] ~= nil then
                                     _G.AI_SelectedSkills[wType][keyName] = (val == true)
+                                end
+                            end
+                        end
+                    end
+                elseif k == "AI_SkillRanges" and type(decoded[k]) == "table" then
+                    _G.AI_SkillRanges = _G.AI_SkillRanges or {
+                        Melee = { Z = 120, X = 120, C = 120 },
+                        Sword = { Z = 180, X = 180 },
+                        Gun = { Z = 350, X = 350 },
+                        Fruit = { Z = 250, X = 250, C = 250, V = 300, F = 200 },
+                    }
+                    for wType, keys in pairs(decoded[k]) do
+                        if type(_G.AI_SkillRanges[wType]) == "table" and type(keys) == "table" then
+                            for keyName, val in pairs(keys) do
+                                if _G.AI_SkillRanges[wType][keyName] ~= nil then
+                                    _G.AI_SkillRanges[wType][keyName] = math.clamp(tonumber(val) or _G.AI_SkillRanges[wType][keyName], 5, 3000)
                                 end
                             end
                         end
@@ -1263,11 +1290,21 @@ do
         }
     end
 
+    if type(_G.AI_SkillRanges) ~= "table" then
+        _G.AI_SkillRanges = {
+            Melee = { Z = 120, X = 120, C = 120 },
+            Sword = { Z = 180, X = 180 },
+            Gun = { Z = 350, X = 350 },
+            Fruit = { Z = 250, X = 250, C = 250, V = 300, F = 200 },
+        }
+    end
+
     local isRunningCombo = false
     local isRetreating = false
     local lastMobilityTime = 0
     local lastAvoidTime = 0
     local lastAttackTime = 0
+    local comboIndex = 1
 
     local function getRootPart(character)
         if not character then return nil end
@@ -1277,6 +1314,67 @@ do
     local function getHumanoid(character)
         if not character then return nil end
         return character:FindFirstChildOfClass("Humanoid")
+    end
+
+    local function normalizeWeaponToken(token)
+        local low = string.lower(tostring(token or ""))
+        if low == "fruit" or low == "bloxfruit" or low == "df" then
+            return "Fruit"
+        elseif low == "sword" then
+            return "Sword"
+        elseif low == "gun" or low == "bow" then
+            return "Gun"
+        elseif low == "melee" or low == "combat" or low == "fighting" then
+            return "Melee"
+        end
+        return nil
+    end
+
+    -- Phân tích chuỗi thứ tự tùy chỉnh, ví dụ: "Zfruit Xfruit Zsword Xsword" hoặc "Fruit Z, Fruit X, Sword Z"
+    local function parseCustomComboSequence(rawStr)
+        local result = {}
+        local str = tostring(rawStr or "")
+        if str:match("^%s*$") then
+            return result
+        end
+
+        for chunk in str:gmatch("[^,;|]+") do
+            for token in chunk:gmatch("[%a]+") do
+                -- Dạng "<Key><Weapon>" như Zfruit, Xsword, Vfruit
+                local k1, w1 = token:match("^([ZzXxCcVvFf])([%a]+)$")
+                local wNorm1 = normalizeWeaponToken(w1)
+                if k1 and wNorm1 then
+                    local kUpper = string.upper(k1)
+                    if table.find(WEAPON_KEYS[wNorm1], kUpper) then
+                        table.insert(result, { weapon = wNorm1, key = kUpper })
+                    end
+                end
+            end
+
+            -- Dạng tách rời như "Fruit Z" hoặc "Sword X"
+            local prevWeapon = nil
+            for token in chunk:gmatch("[%a]+") do
+                local wNorm = normalizeWeaponToken(token)
+                if wNorm then
+                    prevWeapon = wNorm
+                elseif prevWeapon and #token == 1 then
+                    local kUpper = string.upper(token)
+                    if table.find(WEAPON_KEYS[prevWeapon], kUpper) then
+                        table.insert(result, { weapon = prevWeapon, key = kUpper })
+                    end
+                end
+            end
+        end
+
+        -- Loại bỏ trùng lặp liền kề hoặc giữ đúng thứ tự người dùng nhập nếu không lặp liên tiếp
+        local cleaned = {}
+        for _, item in ipairs(result) do
+            local last = cleaned[#cleaned]
+            if not last or last.weapon ~= item.weapon or last.key ~= item.key then
+                table.insert(cleaned, item)
+            end
+        end
+        return cleaned
     end
 
     function CapriController.UpdateRetreatState()
@@ -1304,13 +1402,14 @@ do
         return isRetreating
     end
 
-    local function handleTerrainAvoidance(moveDirection)
+    -- Tự động né địa hình (tường, vách đá, hố/nước) cả khi tiến tới mục tiêu lẫn khi rút lui
+    local function handleTerrainAvoidance(moveDirection, ignoreCooldown)
         if not _G.AI_Enabled or not _G.AI_TerrainAvoidanceEnabled then
             return false
         end
 
         local now = os.clock()
-        if now - lastAvoidTime < 0.25 then
+        if not ignoreCooldown and (now - lastAvoidTime < 0.16) then
             return false
         end
 
@@ -1333,24 +1432,35 @@ do
         rayParams.FilterDescendantsInstances = { char }
         rayParams.IgnoreWater = false
 
-        local originMid = myRoot.Position
-        local originLow = myRoot.Position - Vector3.new(0, 2, 0)
-        local checkDist = tonumber(_G.AI_ObstacleCheckDistance) or 14
+        local checkDist = math.max(6, tonumber(_G.AI_ObstacleCheckDistance) or 14)
+        local origins = {
+            myRoot.Position + Vector3.new(0, 2.5, 0),
+            myRoot.Position,
+            myRoot.Position - Vector3.new(0, 2.2, 0),
+        }
 
-        local hitMid = Workspace:Raycast(originMid, forwardDir * checkDist, rayParams)
-        local hitLow = Workspace:Raycast(originLow, forwardDir * checkDist, rayParams)
+        local blockedAhead = false
+        for _, orig in ipairs(origins) do
+            if Workspace:Raycast(orig, forwardDir * checkDist, rayParams) then
+                blockedAhead = true
+                break
+            end
+        end
 
-        local aheadPos = myRoot.Position + (forwardDir * (checkDist * 0.8))
-        local downHit = Workspace:Raycast(aheadPos, Vector3.new(0, -18, 0), rayParams)
-        local isWaterAhead = downHit ~= nil and downHit.Material == Enum.Material.Water
+        -- Quét thêm mặt nước hoặc vực sâu phía trước
+        local aheadPos = myRoot.Position + (forwardDir * (checkDist * 0.85))
+        local downHit = Workspace:Raycast(aheadPos, Vector3.new(0, -22, 0), rayParams)
+        local isWaterOrDropAhead = (downHit == nil) or (downHit.Material == Enum.Material.Water)
 
-        if hitMid or hitLow or isWaterAhead then
+        if blockedAhead or isWaterOrDropAhead then
             lastAvoidTime = now
 
             local crossVec = forwardDir:Cross(Vector3.new(0, 1, 0))
             local rightDir = if crossVec.Magnitude > 0.01 then crossVec.Unit else Vector3.new(1, 0, 0)
-            local hitRight = Workspace:Raycast(originMid, rightDir * checkDist, rayParams)
-            local hitLeft = Workspace:Raycast(originMid, -rightDir * checkDist, rayParams)
+            local hitRight = Workspace:Raycast(myRoot.Position, rightDir * checkDist, rayParams)
+                or Workspace:Raycast(myRoot.Position + Vector3.new(0, 2, 0), rightDir * checkDist, rayParams)
+            local hitLeft = Workspace:Raycast(myRoot.Position, -rightDir * checkDist, rayParams)
+                or Workspace:Raycast(myRoot.Position + Vector3.new(0, 2, 0), -rightDir * checkDist, rayParams)
 
             local strafeDir = Vector3.zero
             if not hitRight then
@@ -1359,13 +1469,14 @@ do
                 strafeDir = -rightDir
             end
 
+            myHum:Move(forwardDir + (strafeDir * 0.85), false)
             myHum:ChangeState(Enum.HumanoidStateType.Jumping)
             local currentVel = myRoot.AssemblyLinearVelocity
             local stepHeight = tonumber(_G.AI_ObstacleStepHeight) or 32
             myRoot.AssemblyLinearVelocity = Vector3.new(
-                (forwardDir.X * 45) + (strafeDir.X * 55),
-                math.max(currentVel.Y, stepHeight + 35),
-                (forwardDir.Z * 45) + (strafeDir.Z * 55)
+                (forwardDir.X * 65) + (strafeDir.X * 75),
+                math.max(currentVel.Y, stepHeight + 45),
+                (forwardDir.Z * 65) + (strafeDir.Z * 75)
             )
             return true
         end
@@ -1397,7 +1508,7 @@ do
             end
         end
 
-        local avoided = handleTerrainAvoidance(awayDir)
+        local avoided = handleTerrainAvoidance(awayDir, false)
 
         if distToEnemy < (tonumber(_G.AI_RetreatSafeDistance) or 140) then
             myHum:Move(awayDir, false)
@@ -1434,6 +1545,23 @@ do
         end
     end
 
+    function CapriController.SetSkillRange(weapon, key, dist)
+        local upperKey = string.upper(key)
+        if _G.AI_SkillRanges[weapon] and _G.AI_SkillRanges[weapon][upperKey] ~= nil then
+            _G.AI_SkillRanges[weapon][upperKey] = math.clamp(tonumber(dist) or 150, 5, 3000)
+            SaveCapriConfig()
+        end
+    end
+
+    function CapriController.GetSkillRange(weapon, key)
+        local upperKey = string.upper(key)
+        local wMap = _G.AI_SkillRanges and _G.AI_SkillRanges[weapon]
+        if wMap and wMap[upperKey] ~= nil then
+            return tonumber(wMap[upperKey]) or 150
+        end
+        return 150
+    end
+
     function CapriController.SelectAllSkills(selected, targetWeapon)
         if targetWeapon and WEAPON_KEYS[targetWeapon] then
             for _, keyName in ipairs(WEAPON_KEYS[targetWeapon]) do
@@ -1454,10 +1582,12 @@ do
     end
 
     function CapriController.BuildOrderedActiveCombo()
+        local customList = parseCustomComboSequence(_G.AI_CustomComboOrder)
+        local sourceList = if #customList > 0 then customList else OrderedComboSequence
         local activeList = {}
-        for _, step in ipairs(OrderedComboSequence) do
+        for _, step in ipairs(sourceList) do
             local validKeys = WEAPON_KEYS[step.weapon]
-            local isValidKey = table.find(validKeys, step.key) ~= nil
+            local isValidKey = validKeys and (table.find(validKeys, step.key) ~= nil)
             local weaponMap = _G.AI_SelectedSkills[step.weapon]
             if isValidKey and weaponMap and weaponMap[step.key] == true then
                 table.insert(activeList, { weapon = step.weapon, key = step.key })
@@ -1472,7 +1602,6 @@ do
             return nil
         end
 
-        -- Ưu tiên mục tiêu chỉ định nếu người dùng đang bật Aim Player chỉ định ở tab Player
         if _G.AimSelectedPlayer_Active and (_G.SelectedAimPlayer or "") ~= "" then
             local p = Players:FindFirstChild(_G.SelectedAimPlayer)
             if p and p ~= LocalPlayer and p.Character then
@@ -1555,10 +1684,6 @@ do
         if not _G.AI_Enabled or not _G.AI_AutoMobilityEnabled or not targetModel or isRetreating then
             return
         end
-        local now = os.clock()
-        if now - lastMobilityTime < 0.85 then
-            return
-        end
 
         local myRoot = getRootPart(LocalPlayer.Character)
         local targetRoot = getRootPart(targetModel)
@@ -1571,6 +1696,18 @@ do
         local flatDelta = Vector3.new(delta.X, 0, delta.Z)
         local horizontalDist = flatDelta.Magnitude
         local heightDiff = delta.Y
+
+        -- Chủ động điều hướng di chuyển tới mục tiêu & né địa hình trên đường tiếp cận
+        if horizontalDist > 6 and flatDelta.Magnitude > 0.01 then
+            local approachDir = flatDelta.Unit
+            myHum:Move(approachDir, false)
+            handleTerrainAvoidance(approachDir, false)
+        end
+
+        local now = os.clock()
+        if now - lastMobilityTime < 0.85 then
+            return
+        end
 
         if heightDiff >= (tonumber(_G.AI_SuperJumpHeight) or 28) then
             lastMobilityTime = now
@@ -1586,7 +1723,7 @@ do
         if horizontalDist >= (tonumber(_G.AI_SuperDashDistance) or 65) and horizontalDist > 0.01 then
             lastMobilityTime = now
             local dashDir = flatDelta.Unit
-            local avoided = handleTerrainAvoidance(dashDir)
+            local avoided = handleTerrainAvoidance(dashDir, true)
             if not avoided then
                 myRoot.AssemblyLinearVelocity = (dashDir * 135) + Vector3.new(0, 18, 0)
             end
@@ -1617,10 +1754,9 @@ do
         local backpack = LocalPlayer:FindFirstChild("Backpack")
         local char = LocalPlayer.Character
         if not backpack or not char then
-            return
+            return false
         end
 
-        -- Kiểm tra xem trên tay đã cầm đúng loại vũ khí chưa
         local currentTool = char:FindFirstChildOfClass("Tool")
         if currentTool then
             local tip = tostring(currentTool.ToolTip or "")
@@ -1630,7 +1766,7 @@ do
                 or (weapon == "Gun" and (tip == "Gun" or string.find(curLow, "gun") or string.find(curLow, "bow") or string.find(curLow, "pistol")))
                 or (weapon == "Fruit" and (tip == "Blox Fruit" or string.find(curLow, "fruit") or string.find(curLow, "blox")))
             if alreadyEquipped then
-                return
+                return true
             end
         end
 
@@ -1647,11 +1783,13 @@ do
                     local hum = char:FindFirstChildOfClass("Humanoid")
                     if hum then
                         hum:EquipTool(item)
+                        return true
                     end
                     break
                 end
             end
         end
+        return false
     end
 
     local function pressSkillKey(keyName)
@@ -1664,11 +1802,14 @@ do
         VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
     end
 
+    -- Thực thi đúng từng bước theo thứ tự: nếu kỹ năng hiện tại chưa đủ điều kiện/chưa kích hoạt
+    -- sẽ chờ & di chuyển tới đúng tầm chiêu của kỹ năng đó chứ KHÔNG bỏ qua đổi sang kỹ năng khác
     function CapriController.StartOrderedCombo()
         if isRunningCombo then
             return
         end
         isRunningCombo = true
+        comboIndex = 1
 
         task.spawn(function()
             while _G.AI_Enabled and isRunningCombo do
@@ -1679,30 +1820,58 @@ do
 
                 local sequence = CapriController.BuildOrderedActiveCombo()
                 if #sequence == 0 then
+                    comboIndex = 1
                     task.wait(0.25)
                     continue
                 end
 
-                for _, step in ipairs(sequence) do
-                    if not _G.AI_Enabled or not isRunningCombo or CapriController.UpdateRetreatState() then
+                if comboIndex > #sequence then
+                    if not _G.AI_ComboLoop then
                         break
                     end
+                    comboIndex = 1
+                end
 
-                    local target = CapriController.FindTarget()
+                local step = sequence[comboIndex]
+                local target = CapriController.FindTarget()
+                local myRoot = getRootPart(LocalPlayer.Character)
+                local targetRoot = getRootPart(target)
+
+                if not target or not myRoot or not targetRoot then
+                    task.wait(0.12)
+                    continue
+                end
+
+                local distToTarget = (targetRoot.Position - myRoot.Position).Magnitude
+                local skillMaxRange = CapriController.GetSkillRange(step.weapon, step.key)
+
+                -- Nếu mục tiêu nằm ngoài tầm sử dụng của kỹ năng hiện tại: tiến tới + né địa hình và giữ nguyên bước này
+                if distToTarget > skillMaxRange then
+                    local flatDelta = Vector3.new(targetRoot.Position.X - myRoot.Position.X, 0, targetRoot.Position.Z - myRoot.Position.Z)
+                    local myHum = getHumanoid(LocalPlayer.Character)
+                    if flatDelta.Magnitude > 0.01 and myHum then
+                        local dir = flatDelta.Unit
+                        myHum:Move(dir, false)
+                        handleTerrainAvoidance(dir, false)
+                    end
                     applyClientAim(target)
                     applyForcedCameraLock(target)
                     handleMobility(target)
-
-                    equipWeaponCategory(step.weapon)
-                    task.wait(0.06)
-                    pressSkillKey(step.key)
-
-                    task.wait(math.clamp(tonumber(_G.AI_StepDelay) or 0.22, 0.05, 3))
+                    task.wait(0.08)
+                    continue
                 end
 
-                if not _G.AI_ComboLoop then
-                    break
-                end
+                applyClientAim(target)
+                applyForcedCameraLock(target)
+                handleMobility(target)
+
+                equipWeaponCategory(step.weapon)
+                task.wait(0.06)
+                pressSkillKey(step.key)
+
+                -- Chuyển sang bước kế tiếp sau khi đã thực hiện chiêu hiện tại
+                comboIndex = comboIndex + 1
+                task.wait(math.clamp(tonumber(_G.AI_StepDelay) or 0.22, 0.05, 3))
             end
             isRunningCombo = false
         end)
@@ -1711,6 +1880,7 @@ do
     function CapriController.StopOrderedCombo()
         isRunningCombo = false
         isRetreating = false
+        comboIndex = 1
         if Camera and Camera.CameraType == Enum.CameraType.Scriptable then
             Camera.CameraType = Enum.CameraType.Custom
         end
@@ -1741,11 +1911,11 @@ do
             return
         end
 
-        -- Tự động né địa hình khi di chuyển trong AI PvP
+        -- Tự động né địa hình khi tiến tới mục tiêu trong AI PvP
         local myRoot = getRootPart(LocalPlayer.Character)
         local targetRoot = getRootPart(target)
         local moveDir = if myRoot and targetRoot then (targetRoot.Position - myRoot.Position) else nil
-        handleTerrainAvoidance(moveDir)
+        handleTerrainAvoidance(moveDir, false)
 
         applyClientAim(target)
         applyForcedCameraLock(target)
@@ -1860,13 +2030,23 @@ do
     })
 
     uiControls.AI_RetreatSafeDistance = RetreatSec:Slider({
-        Title = "Khoảng cách an toàn tối thiểu (studs)",
+        Title = "Khoảng cách giữ vị trí / an toàn (m / studs)",
         Step = 5,
-        Value = { Min = 40, Max = 400, Default = math.clamp(tonumber(_G.AI_RetreatSafeDistance) or 140, 40, 400) },
+        Value = { Min = 40, Max = 3000, Default = math.clamp(tonumber(_G.AI_RetreatSafeDistance) or 140, 40, 3000) },
         Callback = Bind("AI_RetreatSafeDistance"),
     })
 
-    local ComboSec = Tabs.AIPvP:Section({ Title = "Cấu hình chuỗi Combo" })
+    local ComboSec = Tabs.AIPvP:Section({ Title = "Cấu hình chuỗi Combo & Tầm chiêu" })
+
+    uiControls.AI_CustomComboOrder = ComboSec:Input({
+        Title = "Thứ tự phím combo (VD: Zfruit Xfruit Zsword Xsword)",
+        Value = tostring(_G.AI_CustomComboOrder or "Zfruit Xfruit Zsword Xsword"),
+        Callback = function(v)
+            _G.AI_CustomComboOrder = tostring(v or "")
+            comboIndex = 1
+            SaveCapriConfig()
+        end,
+    })
 
     uiControls.AI_ComboLoop = ComboSec:Toggle({
         Title = "Lặp lại chuỗi combo liên tục",
@@ -1908,6 +2088,9 @@ do
         local wSec = Tabs.AIPvP:Section({ Title = "Chiêu " .. info.label })
         for _, kName in ipairs(info.keys) do
             local ctrlKey = "AI_Skill_" .. info.weapon .. "_" .. kName
+            local rangeKey = "AI_SkillRange_" .. info.weapon .. "_" .. kName
+            local defaultRange = CapriController.GetSkillRange(info.weapon, kName)
+
             uiControls[ctrlKey] = wSec:Toggle({
                 Title = info.weapon .. " [" .. kName .. "]",
                 Value = _G.AI_SelectedSkills[info.weapon][kName] == true,
@@ -1915,6 +2098,17 @@ do
                     local c = uiControls[ctrlKey]
                     if c and c._syncing then return end
                     CapriController.SetSkillSelected(info.weapon, kName, v)
+                end,
+            })
+
+            uiControls[rangeKey] = wSec:Slider({
+                Title = "Khoảng cách dùng " .. info.weapon .. " [" .. kName .. "]",
+                Step = 5,
+                Value = { Min = 5, Max = 3000, Default = math.clamp(defaultRange, 5, 3000) },
+                Callback = function(v)
+                    local c = uiControls[rangeKey]
+                    if c and c._syncing then return end
+                    CapriController.SetSkillRange(info.weapon, kName, v)
                 end,
             })
         end
