@@ -91,6 +91,7 @@ local CapriI18n = {
     Vietnamese = {
         LoadWindUIFailed = "[Capri] Không tải được WindUI độc lập.",
         TabHome = "home",
+        TabAI = "AI",
         TabMain = "Main",
         TabPvP = "PVP",
         TabPlayer = "Player",
@@ -109,18 +110,31 @@ local CapriI18n = {
         end,
         AiPvPSection = "Cụm AI PvP",
         AiPvPSettingSection = "Setting AI PvP",
+        AiSkillRangeSection = "Phạm vi chiêu thức vũ khí (10m - 2000m)",
         AiPvPActive = "AI PvP (Hey Capri / Capri Stop)",
         AiPvPStatusTitle = "Trạng thái Capri AI PvP",
         AiPvPStatusOff = "Đang tắt — Gõ \"Hey Capri\" để bật, \"Capri Stop\" để dừng.",
         AiPvPStatusOn = "Đang hoạt động (Tự dừng ở tầm 5m, di chuyển khi > 5m) — Gõ \"Capri Stop\" để dừng.",
         AiSkillOrderTitle = "Thứ tự sử dụng skill (Fruit / Melee / Sword / Gun / V3)",
-        AiSkillOrderDesc = "VD: Zsword, VFruit, XGun, V3, Zmelee — Chạy hết chuỗi sẽ tự dùng tất cả chiêu có thể",
+        AiSkillOrderDesc = "VD: Zsword, VFruit, XGun, V3, Zmelee — Chạy hết chuỗi sẽ tự dùng chiêu đang bật (giữ chiêu tắt để tái combo)",
         AiSkillStartIndexTitle = "Bắt đầu từ bước số thứ tự",
         AiSkillStartIndexDesc = "Chọn số thứ tự bước bắt đầu trong chuỗi (1 = bước đầu tiên)",
         AiSkillDelayTitle = "Delay giữa các chiêu (giây)",
         AiWeaponDelayTitle = "Delay chuyển vũ khí (giây)",
+        AiMeleeSkillsTitle = "Chiêu sử dụng của Melee (sau chuỗi)",
+        AiMeleeSkillsDesc = "Nhập phím chiêu bật cho Melee, VD: Z, X, C (để trống nếu không dùng chiêu phụ)",
+        AiFruitSkillsTitle = "Chiêu sử dụng của Fruit (sau chuỗi)",
+        AiFruitSkillsDesc = "Nhập phím chiêu bật cho Fruit, VD: Z, X, C, V",
+        AiSwordSkillsTitle = "Chiêu sử dụng của Sword (sau chuỗi)",
+        AiSwordSkillsDesc = "Nhập phím chiêu bật cho Sword, VD: Z, X",
+        AiGunSkillsTitle = "Chiêu sử dụng của Gun (sau chuỗi)",
+        AiGunSkillsDesc = "Nhập phím chiêu bật cho Gun, VD: Z, X",
         AiCamLockWeaponTitle = "Vũ khí Lock Camera khi dùng chiêu",
         AiCamLockSkillTitle = "Chiêu Lock Camera",
+        AiSkillRangeFmt = function(weaponLabel, skillKey)
+            return "Tầm chiêu " .. tostring(weaponLabel) .. " [" .. tostring(skillKey) .. "] (m)"
+        end,
+        AiSkillRangeDesc = "Ngoài phạm vi này sẽ không dùng chiêu (10m - 2000m)",
 
         LanguageTitle = "Ngôn ngữ (Language)",
         LanguageDesc = "Chọn ngôn ngữ chính: Vietnamese hoặc English",
@@ -304,6 +318,7 @@ local CapriI18n = {
     English = {
         LoadWindUIFailed = "[Capri] Failed to load standalone WindUI.",
         TabHome = "home",
+        TabAI = "AI",
         TabMain = "Main",
         TabPvP = "PVP",
         TabPlayer = "Player",
@@ -322,18 +337,31 @@ local CapriI18n = {
         end,
         AiPvPSection = "AI PvP Cluster",
         AiPvPSettingSection = "AI PvP Settings",
+        AiSkillRangeSection = "Weapon Skill Range (10m - 2000m)",
         AiPvPActive = "AI PvP (Hey Capri / Capri Stop)",
         AiPvPStatusTitle = "Capri AI PvP Status",
         AiPvPStatusOff = "Inactive — Type \"Hey Capri\" to start, \"Capri Stop\" to stop.",
         AiPvPStatusOn = "Active (Stops at 5m, moves when > 5m) — Type \"Capri Stop\" to stop.",
         AiSkillOrderTitle = "Skill order (Fruit / Melee / Sword / Gun / V3)",
-        AiSkillOrderDesc = "E.g. Zsword, VFruit, XGun, V3, Zmelee — Uses all available skills after sequence finishes",
+        AiSkillOrderDesc = "E.g. Zsword, VFruit, XGun, V3, Zmelee — Uses enabled skills after sequence (keeps disabled skills for re-combo)",
         AiSkillStartIndexTitle = "Starting step index",
         AiSkillStartIndexDesc = "Select starting step number in the sequence (1 = first step)",
         AiSkillDelayTitle = "Delay between skills (sec)",
         AiWeaponDelayTitle = "Weapon switch delay (sec)",
+        AiMeleeSkillsTitle = "Melee skills to use (after sequence)",
+        AiMeleeSkillsDesc = "Enter enabled Melee keys, e.g. Z, X, C (leave blank to keep all for combo)",
+        AiFruitSkillsTitle = "Fruit skills to use (after sequence)",
+        AiFruitSkillsDesc = "Enter enabled Fruit keys, e.g. Z, X, C, V",
+        AiSwordSkillsTitle = "Sword skills to use (after sequence)",
+        AiSwordSkillsDesc = "Enter enabled Sword keys, e.g. Z, X",
+        AiGunSkillsTitle = "Gun skills to use (after sequence)",
+        AiGunSkillsDesc = "Enter enabled Gun keys, e.g. Z, X",
         AiCamLockWeaponTitle = "Camera lock weapon on skill",
         AiCamLockSkillTitle = "Camera lock skill",
+        AiSkillRangeFmt = function(weaponLabel, skillKey)
+            return tostring(weaponLabel) .. " [" .. tostring(skillKey) .. "] Range (m)"
+        end,
+        AiSkillRangeDesc = "Skips skill if target is outside this range (10m - 2000m)",
 
         LanguageTitle = "Language",
         LanguageDesc = "Choose primary language: Vietnamese or English",
@@ -569,15 +597,44 @@ local CapriDefaults = {
     Theme = "Dark",
     ToggleKey = "G",
 
-    -- AI PvP & Setting AI PvP trong Home
+    -- AI PvP & Setting AI PvP trong Tab AI
     AiPvP_Active = false,
     AiSkillOrder = "Zsword, VFruit, XGun, V3, Zmelee",
     AiSkillStartIndex = 1,
     AiSkillDelay = 0.25,
     AiWeaponDelay = 0.35,
+    AiMeleeSkills = "Z, X, C",
+    AiFruitSkills = "Z, X, C, V",
+    AiSwordSkills = "Z, X",
+    AiGunSkills = "Z, X",
     AiCamLockWeapon = "Tất cả",
     AiCamLockSkill = "Z",
     AiStopDistance = 5,
+
+    -- Phạm vi từng chiêu (Z, X, C, V, F) cho Melee, Fruit, Sword, Gun (10m - 2000m)
+    AiRange_Melee_Z = 60,
+    AiRange_Melee_X = 80,
+    AiRange_Melee_C = 100,
+    AiRange_Melee_V = 120,
+    AiRange_Melee_F = 120,
+
+    AiRange_Fruit_Z = 350,
+    AiRange_Fruit_X = 450,
+    AiRange_Fruit_C = 550,
+    AiRange_Fruit_V = 650,
+    AiRange_Fruit_F = 500,
+
+    AiRange_Sword_Z = 140,
+    AiRange_Sword_X = 220,
+    AiRange_Sword_C = 250,
+    AiRange_Sword_V = 300,
+    AiRange_Sword_F = 250,
+
+    AiRange_Gun_Z = 600,
+    AiRange_Gun_X = 800,
+    AiRange_Gun_C = 900,
+    AiRange_Gun_V = 1000,
+    AiRange_Gun_F = 800,
 
     -- Main: Fast Attack / Gun M1 / Fruit M1 / Auto Skills
     FastAttackMode = "Mode 2",
@@ -1150,6 +1207,7 @@ local Window = WindUI:CreateWindow({
 
 local tabTitleKeys = {
     Home = "TabHome",
+    AI = "TabAI",
     Main = "TabMain",
     PvP = "TabPvP",
     Player = "TabPlayer",
@@ -1165,6 +1223,7 @@ local tabTitleKeys = {
 
 local Tabs = {
     Home = Window:Tab({ Title = tr("TabHome"), Icon = "home" }),
+    AI = Window:Tab({ Title = tr("TabAI"), Icon = "bot" }),
     Main = Window:Tab({ Title = tr("TabMain") }),
     PvP = Window:Tab({ Title = tr("TabPvP") }),
     Player = Window:Tab({ Title = tr("TabPlayer") }),
@@ -1242,6 +1301,8 @@ task.spawn(function()
         local matchedKey = nil
         if norm == "home" then
             matchedKey = "Home"
+        elseif norm == "ai" then
+            matchedKey = "AI"
         elseif norm:find("siêu bá khí", 1, true) or norm:find("super haki", 1, true) then
             matchedKey = "Super"
         else
@@ -1343,14 +1404,15 @@ local function applyAllTranslations()
         local ctrl = item.ctrl
         if ctrl then
             if item.titleKey and type(ctrl.SetTitle) == "function" then
-                pcall(function() ctrl:SetTitle(tr(item.titleKey)) end)
+                local arg = type(item.titleArg) == "function" and item.titleArg() or item.titleArg
+                pcall(function() ctrl:SetTitle(tr(item.titleKey, arg)) end)
             end
             if item.descKey and type(ctrl.SetDesc) == "function" then
                 local arg = type(item.descArg) == "function" and item.descArg() or item.descArg
                 pcall(function() ctrl:SetDesc(tr(item.descKey, arg)) end)
             end
             if type(item.onRefresh) == "function" then
-                pcall(item.onRefresh, ctrl)
+                pcall(function() item.onRefresh(ctrl) end)
             end
         end
     end
@@ -1472,6 +1534,30 @@ do
         GUN = "Gun",
     }
 
+    local DEFAULT_SKILL_RANGES = {
+        Melee = { Z = 60, X = 80, C = 100, V = 120, F = 120 },
+        Fruit = { Z = 350, X = 450, C = 550, V = 650, F = 500 },
+        Sword = { Z = 140, X = 220, C = 250, V = 300, F = 250 },
+        Gun = { Z = 600, X = 800, C = 900, V = 1000, F = 800 },
+    }
+
+    local function getSkillRangeLimit(category, keyName)
+        local cat = CATEGORY_ALIASES[string.upper(tostring(category or ""))] or category or "Melee"
+        local k = string.upper(tostring(keyName or "Z"))
+        local globalKey = "AiRange_" .. tostring(cat) .. "_" .. tostring(k)
+        local val = tonumber(_G[globalKey])
+        if val == nil then
+            val = (DEFAULT_SKILL_RANGES[cat] and DEFAULT_SKILL_RANGES[cat][k]) or 200
+        end
+        return math.clamp(val, 10, 2000)
+    end
+
+    local function isSkillInRange(category, keyName, dist)
+        if not dist or dist == math.huge then return false end
+        local limit = getSkillRangeLimit(category, keyName)
+        return dist <= limit
+    end
+
     -- Phân tích chuỗi kiểu: "Zsword, VFruit, XGun, V3, Zmelee" hoặc "Z, X, C"
     local function parseCustomSequence(rawStr)
         local seq = {}
@@ -1485,7 +1571,6 @@ do
                     KeyCode = nil,
                 })
             else
-                -- Tách phần phím ở đầu (1 chữ cái Z/X/C/V/F) và phần tên vũ khí phía sau (FRUIT / MELEE / SWORD / GUN)
                 local keyPrefix, catSuffix = clean:match("^([ZXCVF])([A-Z]+)$")
                 if keyPrefix and KEY_MAP[keyPrefix] and CATEGORY_ALIASES[catSuffix] then
                     table.insert(seq, {
@@ -1495,7 +1580,6 @@ do
                         KeyCode = KEY_MAP[keyPrefix],
                     })
                 elseif KEY_MAP[clean] then
-                    -- Hỗ trợ phím đứng riêng lẻ nếu người dùng chỉ gõ Z, X, C
                     table.insert(seq, {
                         Kind = "Skill",
                         Category = "All",
@@ -1516,6 +1600,33 @@ do
             }
         end
         return seq
+    end
+
+    -- Lấy danh sách chiêu đang bật (được phép dùng sau khi hết chuỗi) cho từng loại vũ khí
+    local function parseEnabledWeaponKeys(rawStr)
+        local keys = {}
+        local seen = {}
+        for token in string.gmatch(tostring(rawStr or ""), "[^,%s;|/]+") do
+            local clean = string.upper(token)
+            if KEY_MAP[clean] and not seen[clean] then
+                seen[clean] = true
+                table.insert(keys, { KeyName = clean, KeyCode = KEY_MAP[clean] })
+            end
+        end
+        return keys
+    end
+
+    local function getEnabledKeysForCategory(category)
+        if category == "Melee" then
+            return parseEnabledWeaponKeys(_G.AiMeleeSkills)
+        elseif category == "Fruit" then
+            return parseEnabledWeaponKeys(_G.AiFruitSkills)
+        elseif category == "Sword" then
+            return parseEnabledWeaponKeys(_G.AiSwordSkills)
+        elseif category == "Gun" then
+            return parseEnabledWeaponKeys(_G.AiGunSkills)
+        end
+        return {}
     end
 
     local function shouldLockCameraFor(category, keyName)
@@ -1665,7 +1776,7 @@ do
         return true
     end
 
-    -- Thực thi 1 bước duy nhất trong chuỗi tùy chỉnh (không dùng chiêu hay trang bị khác)
+    -- Thực thi 1 bước duy nhất trong chuỗi tùy chỉnh (kiểm tra phạm vi chiêu trước khi dùng)
     local function executeSingleSequenceStep(stepSpec, targetPlr, targetHRP, dist, wDelay, skillDelay)
         if not stepSpec or not targetHRP then return end
         local pred = targetHRP.Position + ((targetHRP.AssemblyLinearVelocity or Vector3.zero) * (_G.PredictionStrength or 0.165))
@@ -1683,27 +1794,34 @@ do
 
         local tool, resolvedCat = findToolByCategory(stepSpec.Category)
         if not tool then return end
-        equipWeaponTool(tool, wDelay)
-
         local activeCat = resolvedCat or stepSpec.Category or "Melee"
+
+        if not isSkillInRange(activeCat, stepSpec.KeyName, dist) then
+            return
+        end
+
+        equipWeaponTool(tool, wDelay)
         fireSkillKey(activeCat, tool, stepSpec, pred, 0.35, true)
         task.wait(skillDelay)
     end
 
-    -- Sau khi dùng hết chuỗi tùy chỉnh, tự động sử dụng tất cả chiêu có thể
-    local function executeAllAvailableSkillsBurst(targetPlr, targetHRP, dist, wDelay, skillDelay)
+    -- Sau khi hết chuỗi: chỉ dùng những chiêu đang bật & nằm trong phạm vi của từng loại vũ khí
+    local function executeEnabledWeaponSkillsAfterSequence(targetPlr, targetHRP, dist, wDelay, skillDelay)
         if not targetHRP then return end
-        local allKeys = {
-            { KeyName = "Z", KeyCode = Enum.KeyCode.Z },
-            { KeyName = "X", KeyCode = Enum.KeyCode.X },
-            { KeyName = "C", KeyCode = Enum.KeyCode.C },
-            { KeyName = "V", KeyCode = Enum.KeyCode.V },
-            { KeyName = "F", KeyCode = Enum.KeyCode.F },
-        }
-        activateRaceV3Ability()
         local weapons = gatherAllAvailableWeapons()
         for _, w in ipairs(weapons) do
             if not _G.AiPvP_Active then break end
+            local enabledKeys = getEnabledKeysForCategory(w.Category)
+            if #enabledKeys == 0 then continue end
+
+            local inRangeKeys = {}
+            for _, kSpec in ipairs(enabledKeys) do
+                if isSkillInRange(w.Category, kSpec.KeyName, dist) then
+                    table.insert(inRangeKeys, kSpec)
+                end
+            end
+            if #inRangeKeys == 0 then continue end
+
             local pred = targetHRP.Position + ((targetHRP.AssemblyLinearVelocity or Vector3.zero) * (_G.PredictionStrength or 0.165))
             equipWeaponTool(w.Tool, wDelay)
 
@@ -1721,9 +1839,14 @@ do
                 end
             end
 
-            for _, kSpec in ipairs(allKeys) do
+            for _, kSpec in ipairs(inRangeKeys) do
                 if not _G.AiPvP_Active then break end
-                fireSkillKey(w.Category, w.Tool, kSpec, pred, 0.25, true)
+                local _, curHRP, curDist = findNearestPvPTarget()
+                if not curHRP or not isSkillInRange(w.Category, kSpec.KeyName, curDist) then
+                    continue
+                end
+                local curPred = curHRP.Position + ((curHRP.AssemblyLinearVelocity or Vector3.zero) * (_G.PredictionStrength or 0.165))
+                fireSkillKey(w.Category, w.Tool, kSpec, curPred, 0.25, true)
                 task.wait(skillDelay)
             end
         end
@@ -1834,7 +1957,6 @@ do
                 getgenv().Capri.CurrentTarget = targetHRP
             end
 
-            -- Tự động dừng di chuyển khi mục tiêu ở tầm 5m (<= 5 studs)
             if dist <= STOP_RANGE_STUD then
                 pcall(function()
                     hum:MoveTo(hrp.Position)
@@ -1842,7 +1964,6 @@ do
                 continue
             end
 
-            -- Ngoài 5m (> 5 studs): di chuyển tới chỗ mục tiêu bằng đi bộ + nhảy + phím Q dash (không Fly nếu chưa bật _G.Fly)
             pcall(function()
                 hum:MoveTo(targetHRP.Position)
             end)
@@ -1871,7 +1992,7 @@ do
         end
     end)
 
-    -- Vòng lặp chạy đúng thứ tự tùy chỉnh trước, xong chuỗi sẽ tự dùng tất cả chiêu có thể
+    -- Vòng lặp chạy đúng thứ tự tùy chỉnh trước, xong chuỗi sẽ dùng các chiêu đang bật của từng vũ khí
     task.spawn(function()
         while task.wait(0.1) do
             if not _G.AiPvP_Active then continue end
@@ -1883,21 +2004,22 @@ do
             local skillDelay = math.clamp(tonumber(_G.AiSkillDelay) or 0.25, 0.05, 3)
             local wDelay = math.clamp(tonumber(_G.AiWeaponDelay) or 0.35, 0.05, 3)
 
-            -- Chạy lần lượt từ bước bắt đầu đến hết chuỗi tùy chỉnh
             for offset = 0, #seq - 1 do
                 if not _G.AiPvP_Active then break end
                 local idx = ((startIdx - 1 + offset) % #seq) + 1
                 local stepSpec = seq[idx]
-                executeSingleSequenceStep(stepSpec, targetPlr, targetHRP, dist, wDelay, skillDelay)
+                local curP, curR, curD = findNearestPvPTarget()
+                if curP and curR then
+                    executeSingleSequenceStep(stepSpec, curP, curR, curD, wDelay, skillDelay)
+                end
             end
 
-            -- Sau khi sử dụng hết chiêu theo thứ tự đã tùy chỉnh, tự động dùng tất cả chiêu có thể
             if _G.AiPvP_Active then
                 sequenceResetAt = os.clock() + 3.5
                 while _G.AiPvP_Active and os.clock() < sequenceResetAt do
                     local p2, r2, d2 = findNearestPvPTarget()
                     if not p2 or not r2 then break end
-                    executeAllAvailableSkillsBurst(p2, r2, d2, wDelay, skillDelay)
+                    executeEnabledWeaponSkillsAfterSequence(p2, r2, d2, wDelay, skillDelay)
                     task.wait(0.15)
                 end
             end
@@ -1906,7 +2028,7 @@ do
 end
 
 -- ==========================================
--- HOME TAB: CỤM AI PVP, SETTING AI PVP & HỒ SƠ NGƯỜI DÙNG
+-- HOME TAB: CHÀO MỪNG, NGÔN NGỮ, ÂM THANH & HỒ SƠ NGƯỜI DÙNG
 -- ==========================================
 do
     Tabs.Home:Section({ Title = "Capri Hub" })
@@ -1920,106 +2042,6 @@ do
         descKey = "WelcomeDesc",
         descArg = function() return _G.ToggleKey end,
     })
-
-    -- Cụm AI PvP trong Home
-    local aiSection = Tabs.Home:Section({ Title = tr("AiPvPSection") })
-    registerTranslatable({ ctrl = aiSection, titleKey = "AiPvPSection" })
-
-    uiControls.AiPvP_Active = aiSection:Toggle({
-        Title = tr("AiPvPActive"),
-        Value = _G.AiPvP_Active,
-        Callback = function(v)
-            local c = uiControls.AiPvP_Active
-            if c and c._syncing == true then return end
-            setAiPvPState(v == true, "Home Toggle")
-        end,
-    })
-    registerTranslatable({ ctrl = uiControls.AiPvP_Active, titleKey = "AiPvPActive" })
-
-    aiStatusCard = aiSection:Paragraph({
-        Title = tr("AiPvPStatusTitle"),
-        Desc = tr("AiPvPStatusOff"),
-    })
-    registerTranslatable({
-        ctrl = { SetTitle = function() end },
-        onRefresh = function()
-            refreshAiStatusCard()
-        end,
-    })
-
-    -- Phần Setting AI PvP ngay trong Home
-    local aiSettingSection = Tabs.Home:Section({ Title = tr("AiPvPSettingSection") })
-    registerTranslatable({ ctrl = aiSettingSection, titleKey = "AiPvPSettingSection" })
-
-    local skillOrderInput = aiSettingSection:Input({
-        Title = tr("AiSkillOrderTitle"),
-        Desc = tr("AiSkillOrderDesc"),
-        Value = tostring(_G.AiSkillOrder or "Zsword, VFruit, XGun, V3, Zmelee"),
-        Callback = function(v)
-            _G.AiSkillOrder = tostring(v or "Zsword, VFruit, XGun, V3, Zmelee")
-            SaveCapriConfig()
-        end,
-    })
-    registerTranslatable({ ctrl = skillOrderInput, titleKey = "AiSkillOrderTitle", descKey = "AiSkillOrderDesc" })
-
-    uiControls.AiSkillStartIndex = aiSettingSection:Slider({
-        Title = tr("AiSkillStartIndexTitle"),
-        Desc = tr("AiSkillStartIndexDesc"),
-        Step = 1,
-        Value = {
-            Min = 1,
-            Max = 12,
-            Default = math.clamp(tonumber(_G.AiSkillStartIndex) or 1, 1, 12),
-        },
-        Callback = Bind("AiSkillStartIndex", function(v)
-            _G.AiSkillStartIndex = math.clamp(tonumber(v) or 1, 1, 12)
-        end),
-    })
-    registerTranslatable({ ctrl = uiControls.AiSkillStartIndex, titleKey = "AiSkillStartIndexTitle", descKey = "AiSkillStartIndexDesc" })
-
-    uiControls.AiSkillDelay = aiSettingSection:Slider({
-        Title = tr("AiSkillDelayTitle"),
-        Step = 0.05,
-        Value = {
-            Min = 0.05,
-            Max = 2.5,
-            Default = math.clamp(tonumber(_G.AiSkillDelay) or 0.25, 0.05, 2.5),
-        },
-        Callback = Bind("AiSkillDelay", function(v)
-            _G.AiSkillDelay = math.clamp(tonumber(v) or 0.25, 0.05, 2.5)
-        end),
-    })
-    registerTranslatable({ ctrl = uiControls.AiSkillDelay, titleKey = "AiSkillDelayTitle" })
-
-    uiControls.AiWeaponDelay = aiSettingSection:Slider({
-        Title = tr("AiWeaponDelayTitle"),
-        Step = 0.05,
-        Value = {
-            Min = 0.05,
-            Max = 2.5,
-            Default = math.clamp(tonumber(_G.AiWeaponDelay) or 0.35, 0.05, 2.5),
-        },
-        Callback = Bind("AiWeaponDelay", function(v)
-            _G.AiWeaponDelay = math.clamp(tonumber(v) or 0.35, 0.05, 2.5)
-        end),
-    })
-    registerTranslatable({ ctrl = uiControls.AiWeaponDelay, titleKey = "AiWeaponDelayTitle" })
-
-    uiControls.AiCamLockWeapon = aiSettingSection:Dropdown({
-        Title = tr("AiCamLockWeaponTitle"),
-        Values = { "Tất cả", "Melee", "Fruit", "Sword", "Gun", "V3" },
-        Value = tostring(_G.AiCamLockWeapon or "Tất cả"),
-        Callback = Bind("AiCamLockWeapon"),
-    })
-    registerTranslatable({ ctrl = uiControls.AiCamLockWeapon, titleKey = "AiCamLockWeaponTitle" })
-
-    uiControls.AiCamLockSkill = aiSettingSection:Dropdown({
-        Title = tr("AiCamLockSkillTitle"),
-        Values = { "Tất cả", "Z", "X", "C", "V", "V3", "Không Lock" },
-        Value = tostring(_G.AiCamLockSkill or "Z"),
-        Callback = Bind("AiCamLockSkill"),
-    })
-    registerTranslatable({ ctrl = uiControls.AiCamLockSkill, titleKey = "AiCamLockSkillTitle" })
 
     local function getProfileText(plr)
         local dName = (plr and plr.DisplayName) or "Unknown"
@@ -2210,6 +2232,190 @@ do
             syncHomeProfileTexts()
         end,
     })
+end
+
+-- ==========================================
+-- AI TAB (NGAY DƯỚI TAB HOME): CỤM AI PVP, SETTING AI PVP & PHẠM VI TỪNG CHIÊU
+-- ==========================================
+do
+    local aiSection = Tabs.AI:Section({ Title = tr("AiPvPSection") })
+    registerTranslatable({ ctrl = aiSection, titleKey = "AiPvPSection" })
+
+    uiControls.AiPvP_Active = aiSection:Toggle({
+        Title = tr("AiPvPActive"),
+        Value = _G.AiPvP_Active,
+        Callback = function(v)
+            local c = uiControls.AiPvP_Active
+            if c and c._syncing == true then return end
+            setAiPvPState(v == true, "AI Toggle")
+        end,
+    })
+    registerTranslatable({ ctrl = uiControls.AiPvP_Active, titleKey = "AiPvPActive" })
+
+    aiStatusCard = aiSection:Paragraph({
+        Title = tr("AiPvPStatusTitle"),
+        Desc = tr("AiPvPStatusOff"),
+    })
+    registerTranslatable({
+        ctrl = { SetTitle = function() end },
+        onRefresh = function()
+            refreshAiStatusCard()
+        end,
+    })
+
+    local aiSettingSection = Tabs.AI:Section({ Title = tr("AiPvPSettingSection") })
+    registerTranslatable({ ctrl = aiSettingSection, titleKey = "AiPvPSettingSection" })
+
+    local skillOrderInput = aiSettingSection:Input({
+        Title = tr("AiSkillOrderTitle"),
+        Desc = tr("AiSkillOrderDesc"),
+        Value = tostring(_G.AiSkillOrder or "Zsword, VFruit, XGun, V3, Zmelee"),
+        Callback = function(v)
+            _G.AiSkillOrder = tostring(v or "Zsword, VFruit, XGun, V3, Zmelee")
+            SaveCapriConfig()
+        end,
+    })
+    registerTranslatable({ ctrl = skillOrderInput, titleKey = "AiSkillOrderTitle", descKey = "AiSkillOrderDesc" })
+
+    uiControls.AiSkillStartIndex = aiSettingSection:Slider({
+        Title = tr("AiSkillStartIndexTitle"),
+        Desc = tr("AiSkillStartIndexDesc"),
+        Step = 1,
+        Value = {
+            Min = 1,
+            Max = 12,
+            Default = math.clamp(tonumber(_G.AiSkillStartIndex) or 1, 1, 12),
+        },
+        Callback = Bind("AiSkillStartIndex", function(v)
+            _G.AiSkillStartIndex = math.clamp(tonumber(v) or 1, 1, 12)
+        end),
+    })
+    registerTranslatable({ ctrl = uiControls.AiSkillStartIndex, titleKey = "AiSkillStartIndexTitle", descKey = "AiSkillStartIndexDesc" })
+
+    uiControls.AiSkillDelay = aiSettingSection:Slider({
+        Title = tr("AiSkillDelayTitle"),
+        Step = 0.05,
+        Value = {
+            Min = 0.05,
+            Max = 2.5,
+            Default = math.clamp(tonumber(_G.AiSkillDelay) or 0.25, 0.05, 2.5),
+        },
+        Callback = Bind("AiSkillDelay", function(v)
+            _G.AiSkillDelay = math.clamp(tonumber(v) or 0.25, 0.05, 2.5)
+        end),
+    })
+    registerTranslatable({ ctrl = uiControls.AiSkillDelay, titleKey = "AiSkillDelayTitle" })
+
+    uiControls.AiWeaponDelay = aiSettingSection:Slider({
+        Title = tr("AiWeaponDelayTitle"),
+        Step = 0.05,
+        Value = {
+            Min = 0.05,
+            Max = 2.5,
+            Default = math.clamp(tonumber(_G.AiWeaponDelay) or 0.35, 0.05, 2.5),
+        },
+        Callback = Bind("AiWeaponDelay", function(v)
+            _G.AiWeaponDelay = math.clamp(tonumber(v) or 0.35, 0.05, 2.5)
+        end),
+    })
+    registerTranslatable({ ctrl = uiControls.AiWeaponDelay, titleKey = "AiWeaponDelayTitle" })
+
+    local meleeSkillsInput = aiSettingSection:Input({
+        Title = tr("AiMeleeSkillsTitle"),
+        Desc = tr("AiMeleeSkillsDesc"),
+        Value = tostring(_G.AiMeleeSkills or "Z, X, C"),
+        Callback = function(v)
+            _G.AiMeleeSkills = tostring(v or "")
+            SaveCapriConfig()
+        end,
+    })
+    registerTranslatable({ ctrl = meleeSkillsInput, titleKey = "AiMeleeSkillsTitle", descKey = "AiMeleeSkillsDesc" })
+
+    local fruitSkillsInput = aiSettingSection:Input({
+        Title = tr("AiFruitSkillsTitle"),
+        Desc = tr("AiFruitSkillsDesc"),
+        Value = tostring(_G.AiFruitSkills or "Z, X, C, V"),
+        Callback = function(v)
+            _G.AiFruitSkills = tostring(v or "")
+            SaveCapriConfig()
+        end,
+    })
+    registerTranslatable({ ctrl = fruitSkillsInput, titleKey = "AiFruitSkillsTitle", descKey = "AiFruitSkillsDesc" })
+
+    local swordSkillsInput = aiSettingSection:Input({
+        Title = tr("AiSwordSkillsTitle"),
+        Desc = tr("AiSwordSkillsDesc"),
+        Value = tostring(_G.AiSwordSkills or "Z, X"),
+        Callback = function(v)
+            _G.AiSwordSkills = tostring(v or "")
+            SaveCapriConfig()
+        end,
+    })
+    registerTranslatable({ ctrl = swordSkillsInput, titleKey = "AiSwordSkillsTitle", descKey = "AiSwordSkillsDesc" })
+
+    local gunSkillsInput = aiSettingSection:Input({
+        Title = tr("AiGunSkillsTitle"),
+        Desc = tr("AiGunSkillsDesc"),
+        Value = tostring(_G.AiGunSkills or "Z, X"),
+        Callback = function(v)
+            _G.AiGunSkills = tostring(v or "")
+            SaveCapriConfig()
+        end,
+    })
+    registerTranslatable({ ctrl = gunSkillsInput, titleKey = "AiGunSkillsTitle", descKey = "AiGunSkillsDesc" })
+
+    uiControls.AiCamLockWeapon = aiSettingSection:Dropdown({
+        Title = tr("AiCamLockWeaponTitle"),
+        Values = { "Tất cả", "Melee", "Fruit", "Sword", "Gun", "V3" },
+        Value = tostring(_G.AiCamLockWeapon or "Tất cả"),
+        Callback = Bind("AiCamLockWeapon"),
+    })
+    registerTranslatable({ ctrl = uiControls.AiCamLockWeapon, titleKey = "AiCamLockWeaponTitle" })
+
+    uiControls.AiCamLockSkill = aiSettingSection:Dropdown({
+        Title = tr("AiCamLockSkillTitle"),
+        Values = { "Tất cả", "Z", "X", "C", "V", "V3", "Không Lock" },
+        Value = tostring(_G.AiCamLockSkill or "Z"),
+        Callback = Bind("AiCamLockSkill"),
+    })
+    registerTranslatable({ ctrl = uiControls.AiCamLockSkill, titleKey = "AiCamLockSkillTitle" })
+
+    local rangeSection = Tabs.AI:Section({ Title = tr("AiSkillRangeSection") })
+    registerTranslatable({ ctrl = rangeSection, titleKey = "AiSkillRangeSection" })
+
+    local weaponGroups = {
+        { cat = "Melee", label = "Melee" },
+        { cat = "Fruit", label = "Fruit" },
+        { cat = "Sword", label = "Sword" },
+        { cat = "Gun", label = "Gun" },
+    }
+    local skillKeysList = { "Z", "X", "C", "V", "F" }
+
+    for _, wg in ipairs(weaponGroups) do
+        for _, skKey in ipairs(skillKeysList) do
+            local keyName = "AiRange_" .. wg.cat .. "_" .. skKey
+            local defaultVal = math.clamp(tonumber(_G[keyName]) or 200, 10, 2000)
+            uiControls[keyName] = rangeSection:Slider({
+                Title = tr("AiSkillRangeFmt", wg.label, skKey),
+                Desc = tr("AiSkillRangeDesc"),
+                Step = 10,
+                Value = {
+                    Min = 10,
+                    Max = 2000,
+                    Default = defaultVal,
+                },
+                Callback = Bind(keyName, function(v)
+                    _G[keyName] = math.clamp(tonumber(v) or 200, 10, 2000)
+                end),
+            })
+            registerTranslatable({
+                ctrl = uiControls[keyName],
+                titleKey = "AiSkillRangeFmt",
+                titleArg = function() return wg.label, skKey end,
+                descKey = "AiSkillRangeDesc",
+            })
+        end
+    end
 end
 
 -- Theo dõi người chơi chết & hạ được người chơi
@@ -2457,7 +2663,6 @@ do
     uiControls.FastAttackPlayer = Tabs.Main:Toggle({ Title = tr("FastAttackPlayer"), Value = _G.FastAttackPlayer, Callback = Bind("FastAttackPlayer") })
     registerTranslatable({ ctrl = uiControls.FastAttackPlayer, titleKey = "FastAttackPlayer" })
 
-    -- Gun M1 Mobs & M1 Gun Player
     local ShootGunEvent = Net:WaitForChild("RE/ShootGunEvent")
     local Validator2 = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Validator2")
     local shootFunc, idx, dragonReady = nil, {}, false
@@ -2586,7 +2791,6 @@ do
     uiControls.GunM1Player = Tabs.Main:Toggle({ Title = tr("GunM1Player"), Value = _G.GunM1Player, Callback = Bind("GunM1Player") })
     registerTranslatable({ ctrl = uiControls.GunM1Player, titleKey = "GunM1Player" })
 
-    -- Fruit M1 & Void Fruit M1
     local function getFruitTool()
         for _, src in ipairs({ LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }) do
             if src then
@@ -2665,7 +2869,6 @@ do
     uiControls.VoidFruitM1 = Tabs.Main:Toggle({ Title = tr("VoidFruitM1"), Value = _G.VoidFruitM1, Callback = Bind("VoidFruitM1") })
     registerTranslatable({ ctrl = uiControls.VoidFruitM1, titleKey = "VoidFruitM1" })
 
-    -- Auto Haki / Ken / V3 / V4 / Flee
     task.spawn(function()
         while true do
             task.wait(1.5)
