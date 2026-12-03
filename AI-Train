@@ -107,6 +107,21 @@ local CapriI18n = {
         WelcomeDesc = function(key)
             return "Phím bật/tắt menu: " .. tostring(key or "G") .. "\nLệnh AI PvP: Chat \"Hey Capri\" để bật, \"Capri Stop\" để dừng."
         end,
+        AiPvPSection = "Cụm AI PvP",
+        AiPvPSettingSection = "Setting AI PvP",
+        AiPvPActive = "AI PvP (Hey Capri / Capri Stop)",
+        AiPvPStatusTitle = "Trạng thái Capri AI PvP",
+        AiPvPStatusOff = "Đang tắt — Gõ \"Hey Capri\" để bật, \"Capri Stop\" để dừng.",
+        AiPvPStatusOn = "Đang hoạt động (Tự dừng ở tầm 5m, di chuyển khi > 5m) — Gõ \"Capri Stop\" để dừng.",
+        AiSkillOrderTitle = "Thứ tự sử dụng skill",
+        AiSkillOrderDesc = "Nhập thứ tự phím skill cách nhau dấu phẩy (VD: Z, X, C hoặc X, Z, C, V)",
+        AiSkillStartIndexTitle = "Bắt đầu từ chiêu số thứ tự",
+        AiSkillStartIndexDesc = "Chọn số thứ tự chiêu bắt đầu (1 = chiêu đầu tiên trong chuỗi)",
+        AiSkillDelayTitle = "Delay giữa các chiêu (giây)",
+        AiWeaponDelayTitle = "Delay chuyển vũ khí (giây)",
+        AiCamLockWeaponTitle = "Vũ khí Lock Camera khi dùng chiêu",
+        AiCamLockSkillTitle = "Chiêu Lock Camera",
+
         LanguageTitle = "Ngôn ngữ (Language)",
         LanguageDesc = "Chọn ngôn ngữ chính: Vietnamese hoặc English",
         SoundTitle = "Capri sound",
@@ -137,10 +152,6 @@ local CapriI18n = {
         AutoFleeNotifyDesc = "Đã kích hoạt triệu hồi Raid",
 
         -- PVP
-        AiPvPActive = "AI PvP (Hey Capri / Capri Stop)",
-        AiPvPStatusTitle = "Trạng thái Capri AI PvP",
-        AiPvPStatusOff = "Đang tắt — Gõ \"Hey Capri\" trong chat để kích hoạt.",
-        AiPvPStatusOn = "Đang chiến đấu (Đi bộ + Jump + Q Dash + Combo) — Gõ \"Capri Stop\" để dừng.",
         SpeedActive = "Tăng tốc chạy",
         WalkSpeedValue = "Tốc độ chạy",
         HB = "Mở rộng Hitbox",
@@ -309,6 +320,21 @@ local CapriI18n = {
         WelcomeDesc = function(key)
             return "Menu toggle key: " .. tostring(key or "G") .. "\nAI PvP chat commands: \"Hey Capri\" to start, \"Capri Stop\" to stop."
         end,
+        AiPvPSection = "AI PvP Cluster",
+        AiPvPSettingSection = "AI PvP Settings",
+        AiPvPActive = "AI PvP (Hey Capri / Capri Stop)",
+        AiPvPStatusTitle = "Capri AI PvP Status",
+        AiPvPStatusOff = "Inactive — Type \"Hey Capri\" to start, \"Capri Stop\" to stop.",
+        AiPvPStatusOn = "Active (Stops at 5m, moves when > 5m) — Type \"Capri Stop\" to stop.",
+        AiSkillOrderTitle = "Skill order",
+        AiSkillOrderDesc = "Comma-separated skill keys (e.g. Z, X, C or X, Z, C, V)",
+        AiSkillStartIndexTitle = "Starting skill index",
+        AiSkillStartIndexDesc = "Select starting skill number in the sequence",
+        AiSkillDelayTitle = "Delay between skills (sec)",
+        AiWeaponDelayTitle = "Weapon switch delay (sec)",
+        AiCamLockWeaponTitle = "Camera lock weapon on skill",
+        AiCamLockSkillTitle = "Camera lock skill",
+
         LanguageTitle = "Language",
         LanguageDesc = "Choose primary language: Vietnamese or English",
         SoundTitle = "Capri sound",
@@ -339,10 +365,6 @@ local CapriI18n = {
         AutoFleeNotifyDesc = "Triggered Raid summon",
 
         -- PVP
-        AiPvPActive = "AI PvP (Hey Capri / Capri Stop)",
-        AiPvPStatusTitle = "Capri AI PvP Status",
-        AiPvPStatusOff = "Inactive — Type \"Hey Capri\" in chat to activate.",
-        AiPvPStatusOn = "Engaged (Walk + Jump + Q Dash + Combo) — Type \"Capri Stop\" to stop.",
         SpeedActive = "Speed boost",
         WalkSpeedValue = "Walk speed",
         HB = "Expand Hitbox",
@@ -547,6 +569,16 @@ local CapriDefaults = {
     Theme = "Dark",
     ToggleKey = "G",
 
+    -- AI PvP & Setting AI PvP trong Home
+    AiPvP_Active = false,
+    AiSkillOrder = "Z, X, C",
+    AiSkillStartIndex = 1,
+    AiSkillDelay = 0.25,
+    AiWeaponDelay = 0.35,
+    AiCamLockWeapon = "Tất cả",
+    AiCamLockSkill = "Z",
+    AiStopDistance = 5,
+
     -- Main: Fast Attack / Gun M1 / Fruit M1 / Auto Skills
     FastAttackMode = "Mode 2",
     FastAttackMobs = false,
@@ -564,7 +596,6 @@ local CapriDefaults = {
     RaidChip = "Flame",
 
     -- PVP
-    AiPvP_Active = false,
     Speed_Active = false,
     WalkSpeedValue = 35,
     HB = false,
@@ -683,8 +714,8 @@ for k, v in pairs(CapriDefaults) do
         _G[k] = v
     end
 end
--- Không tự động bật AI PvP khi vừa mở lại config nếu chưa gọi lệnh
 _G.AiPvP_Active = false
+_G.AiStopDistance = 5
 
 _G.CapriLanguage = normalizeLanguage(_G.CapriLanguage)
 _G.CapriSoundVolume = math.clamp(tonumber(_G.CapriSoundVolume) or 100, 0, 200)
@@ -892,6 +923,7 @@ local function CollectCapriConfig()
         payload[k] = _G[k]
     end
     payload.AiPvP_Active = false
+    payload.AiStopDistance = 5
     payload.CamBtnPos = { CamBtn.Position.X.Scale, CamBtn.Position.X.Offset, CamBtn.Position.Y.Scale, CamBtn.Position.Y.Offset }
     payload.AimBtnPos = { AimBtn.Position.X.Scale, AimBtn.Position.X.Offset, AimBtn.Position.Y.Scale, AimBtn.Position.Y.Offset }
     payload.JumpBtnPos = { JumpBtn.Position.X.Scale, JumpBtn.Position.X.Offset, JumpBtn.Position.Y.Scale, JumpBtn.Position.Y.Offset }
@@ -928,6 +960,7 @@ local function LoadCapriConfig()
             end
         end
         _G.AiPvP_Active = false
+        _G.AiStopDistance = 5
         _G.CapriLanguage = normalizeLanguage(_G.CapriLanguage)
         _G.CapriSoundVolume = math.clamp(tonumber(_G.CapriSoundVolume) or 100, 0, 200)
         applySavedButtonPositions(decoded)
@@ -985,7 +1018,6 @@ local function performQDash(distanceScale)
     DashBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
     DashBtn.BackgroundTransparency = 0.2
 
-    -- Nhấn phím Q Dash + lướt mượt về hướng nhìn/mục tiêu
     pcall(function()
         VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Q, false, game)
         task.delay(0.04, function()
@@ -1340,7 +1372,469 @@ local World2 = game.PlaceId == 4442272183 or game.PlaceId == 79091703265657
 local World3 = game.PlaceId == 7449423635 or game.PlaceId == 100117331123089
 
 -- ==========================================
--- HOME TAB & THÔNG TIN NGƯỜI DÙNG Ở CUỐI TAB
+-- HỖ TRỢ HAKI & V4 DÙNG CHUNG (AUTO & AI PVP)
+-- ==========================================
+local function ensureBusoHaki()
+    pcall(function()
+        local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
+        if commF and LocalPlayer.Character and not LocalPlayer.Character:FindFirstChild("HasBuso") then
+            commF:InvokeServer("Buso")
+        end
+    end)
+end
+
+local function isRaceV4RageFull()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    local trans = char:FindFirstChild("RaceTransformed")
+    if trans and trans:IsA("BoolValue") and trans.Value == true then
+        return false
+    end
+    local energy = char:FindFirstChild("RaceEnergy")
+    if energy and (energy:IsA("NumberValue") or energy:IsA("IntValue")) then
+        return tonumber(energy.Value) >= 1
+    end
+    local attrEnergy = char:GetAttribute("RaceEnergy") or LocalPlayer:GetAttribute("RaceEnergy")
+    if type(attrEnergy) == "number" then
+        return attrEnergy >= 1
+    end
+    return false
+end
+
+local function tryActivateRaceV4WhenReady()
+    if not isRaceV4RageFull() then return false end
+    local ok = false
+    pcall(function()
+        local char = LocalPlayer.Character
+        local awak = (LocalPlayer:FindFirstChild("Backpack") and LocalPlayer.Backpack:FindFirstChild("Awakening")) or (char and char:FindFirstChild("Awakening"))
+        if awak and awak:FindFirstChild("RemoteFunction") then
+            awak.RemoteFunction:InvokeServer(true)
+            ok = true
+        end
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Y, false, game)
+        task.delay(0.05, function()
+            pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Y, false, game) end)
+        end)
+    end)
+    return ok
+end
+
+-- ==========================================
+-- HỆ THỐNG CAPRI AI PVP (HEY CAPRI / CAPRI STOP)
+-- ==========================================
+local setAiPvPState = nil
+local aiStatusCard = nil
+
+local function refreshAiStatusCard()
+    if not aiStatusCard then return end
+    local active = (_G.AiPvP_Active == true)
+    pcall(function()
+        aiStatusCard:SetTitle(tr("AiPvPStatusTitle"))
+        aiStatusCard:SetDesc(active and tr("AiPvPStatusOn") or tr("AiPvPStatusOff"))
+    end)
+end
+
+do
+    local lastQDashAt = 0
+    local lastJumpAt = 0
+    local skillCooldowns = {}
+    local weaponCycleIndex = 1
+    local STOP_RANGE_STUD = 5
+
+    local KEY_MAP = {
+        Z = Enum.KeyCode.Z,
+        X = Enum.KeyCode.X,
+        C = Enum.KeyCode.C,
+        V = Enum.KeyCode.V,
+        F = Enum.KeyCode.F,
+        Q = Enum.KeyCode.Q,
+    }
+
+    local function parseSkillSequence(rawStr)
+        local seq = {}
+        for token in string.gmatch(tostring(rawStr or "Z, X, C"), "[^,%s;|]+") do
+            local up = string.upper(token)
+            if KEY_MAP[up] then
+                table.insert(seq, { KeyName = up, KeyCode = KEY_MAP[up] })
+            end
+        end
+        if #seq == 0 then
+            return {
+                { KeyName = "Z", KeyCode = Enum.KeyCode.Z },
+                { KeyName = "X", KeyCode = Enum.KeyCode.X },
+                { KeyName = "C", KeyCode = Enum.KeyCode.C },
+            }
+        end
+        return seq
+    end
+
+    local function shouldLockCameraFor(category, keyName)
+        local wCfg = tostring(_G.AiCamLockWeapon or "Tất cả")
+        local sCfg = tostring(_G.AiCamLockSkill or "Z")
+        if sCfg == "Không Lock" or sCfg == "None" then
+            return false
+        end
+        local weaponMatch = (wCfg == "Tất cả" or wCfg == "All" or string.lower(wCfg) == string.lower(category or ""))
+        local skillMatch = (sCfg == "Tất cả" or sCfg == "All" or string.upper(sCfg) == string.upper(keyName or ""))
+        return weaponMatch and skillMatch
+    end
+
+    local function findNearestPvPTarget()
+        local myChar = LocalPlayer.Character
+        local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        if not myHRP then return nil, nil, math.huge end
+
+        if _G.AimSelectedPlayer_Active and (_G.SelectedAimPlayer or "") ~= "" then
+            local sel = Players:FindFirstChild(_G.SelectedAimPlayer)
+            if sel and sel ~= LocalPlayer and sel.Character and sel:GetAttribute("PvpDisabled") ~= true then
+                local r = sel.Character:FindFirstChild("HumanoidRootPart")
+                local h = sel.Character:FindFirstChildOfClass("Humanoid")
+                if r and h and h.Health > 0 then
+                    return sel, r, (r.Position - myHRP.Position).Magnitude
+                end
+            end
+        end
+
+        local bestPlr, bestHRP, bestDist = nil, nil, math.huge
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character and p:GetAttribute("PvpDisabled") ~= true then
+                local r = p.Character:FindFirstChild("HumanoidRootPart")
+                local h = p.Character:FindFirstChildOfClass("Humanoid")
+                if r and h and h.Health > 0 then
+                    local d = (r.Position - myHRP.Position).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        bestPlr = p
+                        bestHRP = r
+                    end
+                end
+            end
+        end
+        return bestPlr, bestHRP, bestDist
+    end
+
+    local function classifyTool(tool)
+        if not tool or not tool:IsA("Tool") then return nil end
+        local tip = tostring(tool.ToolTip or "")
+        if tip == "Melee" then return "Melee" end
+        if tip == "Blox Fruit" then return "Fruit" end
+        if tip == "Sword" then return "Sword" end
+        if tip == "Gun" then return "Gun" end
+        local n = string.lower(tool.Name)
+        if n:find("fruit", 1, true) or n:find("nomi", 1, true) then return "Fruit" end
+        if n:find("gun", 1, true) or n:find("pistol", 1, true) or n:find("rifle", 1, true) or n:find("bow", 1, true) or n:find("dragonstorm", 1, true) then return "Gun" end
+        if n:find("sword", 1, true) or n:find("katana", 1, true) or n:find("cutlass", 1, true) or n:find("blade", 1, true) or n:find("anchor", 1, true) or n:find("cdk", 1, true) or n:find("ttk", 1, true) then return "Sword" end
+        return "Melee"
+    end
+
+    local function gatherAvailableWeapons()
+        local buckets = { Melee = {}, Fruit = {}, Sword = {}, Gun = {} }
+        for _, src in ipairs({ LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }) do
+            if src then
+                for _, item in ipairs(src:GetChildren()) do
+                    local cat = classifyTool(item)
+                    if cat and buckets[cat] then
+                        table.insert(buckets[cat], item)
+                    end
+                end
+            end
+        end
+        local ordered = {}
+        for _, cat in ipairs({ "Melee", "Fruit", "Sword", "Gun" }) do
+            if buckets[cat][1] then
+                table.insert(ordered, { Category = cat, Tool = buckets[cat][1] })
+            end
+        end
+        return ordered
+    end
+
+    local function equipWeaponTool(tool)
+        if not tool or not tool.Parent then return end
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if char and hum and hum.Health > 0 and tool.Parent ~= char then
+            pcall(function()
+                hum:EquipTool(tool)
+            end)
+        end
+    end
+
+    local function fireSkillKey(category, tool, keySpec, predPos, cooldownSec)
+        local cdKey = tostring((tool and tool.Name) or "Default") .. "_" .. keySpec.KeyName
+        local now = os.clock()
+        if skillCooldowns[cdKey] and (now - skillCooldowns[cdKey]) < cooldownSec then
+            return false
+        end
+        skillCooldowns[cdKey] = now
+
+        if shouldLockCameraFor(category, keySpec.KeyName) and predPos then
+            pcall(function()
+                Camera.CFrame = Camera.CFrame:Lerp(CFrame.lookAt(Camera.CFrame.Position, predPos), math.clamp(tonumber(_G.Smoothness) or 0.35, 0.05, 1))
+            end)
+        end
+
+        if getgenv().CapriMarkCombat then getgenv().CapriMarkCombat() end
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, keySpec.KeyCode, false, game)
+            task.delay(0.05, function()
+                pcall(function() VirtualInputManager:SendKeyEvent(false, keySpec.KeyCode, false, game) end)
+            end)
+        end)
+        return true
+    end
+
+    local function executeComboForCategory(category, tool, targetPlr, targetHRP, dist)
+        if not tool or not targetHRP then return end
+        local pred = targetHRP.Position + ((targetHRP.AssemblyLinearVelocity or Vector3.zero) * (_G.PredictionStrength or 0.165))
+        local skillDelay = math.clamp(tonumber(_G.AiSkillDelay) or 0.25, 0.05, 3)
+        local seq = parseSkillSequence(_G.AiSkillOrder)
+        local startIdx = math.clamp(math.floor(tonumber(_G.AiSkillStartIndex) or 1), 1, #seq)
+
+        -- M1 đánh thường khi trong tầm phù hợp từng loại vũ khí
+        if category == "Melee" and dist <= 45 then
+            if getgenv().CapriSendHitBatch then
+                getgenv().CapriSendHitBatch({ { Model = targetPlr.Character, Root = targetHRP, Head = targetPlr.Character:FindFirstChild("Head") or targetHRP } })
+            end
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+                task.wait(0.03)
+                VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+            end)
+        elseif category == "Fruit" and dist <= 260 then
+            local remote = tool:FindFirstChild("LeftClickRemote")
+            local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if remote and myHRP then
+                if getgenv().CapriMarkCombat then getgenv().CapriMarkCombat() end
+                local dir = pred - myHRP.Position
+                if dir.Magnitude > 0.01 then
+                    pcall(function() remote:FireServer(dir.Unit, 1, true) end)
+                end
+            end
+        elseif category == "Sword" and dist <= 55 then
+            if getgenv().CapriSendHitBatch then
+                getgenv().CapriSendHitBatch({ { Model = targetPlr.Character, Root = targetHRP, Head = targetPlr.Character:FindFirstChild("Head") or targetHRP } })
+            end
+        elseif category == "Gun" and dist <= 320 then
+            if getgenv().CapriFireGunAtPart then
+                getgenv().CapriFireGunAtPart(tool, targetHRP)
+            end
+        end
+
+        -- Tung chuỗi chiêu theo số thứ tự bắt đầu & thứ tự người dùng đặt
+        local maxSkillRange = (category == "Gun") and 320 or ((category == "Fruit") and 220 or 65)
+        if dist <= maxSkillRange then
+            for offset = 0, #seq - 1 do
+                if not _G.AiPvP_Active then break end
+                local idx = ((startIdx - 1 + offset) % #seq) + 1
+                local keySpec = seq[idx]
+                fireSkillKey(category, tool, keySpec, pred, 1.1)
+                if offset < (#seq - 1) then
+                    task.wait(skillDelay)
+                end
+            end
+        end
+    end
+
+    setAiPvPState = function(enabled, sourceLabel)
+        local nextState = (enabled == true)
+        if _G.AiPvP_Active == nextState then
+            refreshAiStatusCard()
+            return
+        end
+        _G.AiPvP_Active = nextState
+        getgenv().Capri.AIPvPActive = nextState
+
+        if nextState then
+            ensureBusoHaki()
+            if isRaceV4RageFull() then
+                tryActivateRaceV4WhenReady()
+            end
+            _G.SilentAim_Player = true
+            _G.FastAttackPlayer = true
+            setUI("SilentAim_Player", true)
+            setUI("FastAttackPlayer", true)
+            setUI("AiPvP_Active", true)
+            refreshFloatingVisibility()
+            PlayCapriSound(CapriSounds.FeatureOn, 1, 0.08)
+            notifyCapri("Capri AI PvP", (_G.CapriLanguage == "English")
+                and ("AI PvP activated" .. (sourceLabel and (" (" .. sourceLabel .. ")") or "") .. ". Type \"Capri Stop\" to stop.")
+                or ("Đã kích hoạt AI PvP" .. (sourceLabel and (" (" .. sourceLabel .. ")") or "") .. "! Gõ \"Capri Stop\" để dừng."), 3)
+        else
+            getgenv().Capri.AIPvPTarget = nil
+            setUI("AiPvP_Active", false)
+            refreshFloatingVisibility()
+            pcall(function()
+                local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if hum and hrp then
+                    hum:MoveTo(hrp.Position)
+                end
+            end)
+            PlayCapriSound(CapriSounds.FeatureOff, 1, 0.08)
+            notifyCapri("Capri AI PvP", (_G.CapriLanguage == "English")
+                and "AI PvP stopped (Capri Stop)."
+                or "Đã dừng AI PvP (Capri Stop).", 2.5)
+        end
+        refreshAiStatusCard()
+    end
+
+    getgenv().CapriSetAIPvP = setAiPvPState
+
+    -- Lắng nghe lệnh chat "Hey Capri" và "Capri Stop"
+    local function handleChatCommand(rawText)
+        if type(rawText) ~= "string" then return end
+        local cleaned = rawText:lower():gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
+        if cleaned == "" then return end
+
+        if cleaned == "capri stop" or cleaned:find("capri stop", 1, true) then
+            setAiPvPState(false, "Capri Stop")
+        elseif cleaned == "hey capri" or cleaned:find("hey capri", 1, true) then
+            setAiPvPState(true, "Hey Capri")
+        end
+    end
+
+    LocalPlayer.Chatted:Connect(function(msg)
+        handleChatCommand(msg)
+    end)
+
+    pcall(function()
+        if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+            TextChatService.MessageReceived:Connect(function(textChatMessage)
+                local src = textChatMessage.TextSource
+                if src and src.UserId == LocalPlayer.UserId then
+                    handleChatCommand(textChatMessage.Text)
+                end
+            end)
+        end
+    end)
+
+    -- Vòng lặp di chuyển: dừng khi ở tầm 5m (<= 5 studs), di chuyển khi ngoài 5m (> 5 studs) bằng đi bộ + jump + Q dash
+    task.spawn(function()
+        while task.wait(0.08) do
+            if not _G.AiPvP_Active then
+                getgenv().Capri.AIPvPTarget = nil
+                continue
+            end
+
+            ensureBusoHaki()
+            if isRaceV4RageFull() then
+                tryActivateRaceV4WhenReady()
+            end
+
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if not char or not hrp or not hum or hum.Health <= 0 then
+                continue
+            end
+
+            local targetPlr, targetHRP, dist = findNearestPvPTarget()
+            getgenv().Capri.AIPvPTarget = targetHRP
+            if not targetPlr or not targetHRP then
+                pcall(function() hum:MoveTo(hrp.Position) end)
+                continue
+            end
+
+            if not _G.AimSelectedPlayer_Active then
+                getgenv().Capri.CurrentTarget = targetHRP
+            end
+
+            -- Tự động dừng di chuyển khi mục tiêu ở tầm 5m (<= 5 studs)
+            if dist <= STOP_RANGE_STUD then
+                pcall(function()
+                    hum:MoveTo(hrp.Position)
+                end)
+                continue
+            end
+
+            -- Ngoài 5m (> 5 studs): di chuyển tới chỗ mục tiêu bằng đi bộ + nhảy + phím Q dash (không Fly nếu chưa bật _G.Fly)
+            pcall(function()
+                hum:MoveTo(targetHRP.Position)
+            end)
+
+            local now = os.clock()
+            if (targetHRP.Position.Y - hrp.Position.Y > 3.5 or (dist > 12 and dist < 80)) and (now - lastJumpAt) > 0.75 then
+                lastJumpAt = now
+                pcall(function()
+                    hum:ChangeState(Enum.HumanoidStateType.Jumping)
+                    if not _G.Fly then
+                        hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, math.max(hrp.AssemblyLinearVelocity.Y, 55), hrp.AssemblyLinearVelocity.Z)
+                    end
+                end)
+            end
+
+            if dist > 18 and dist < 240 and (now - lastQDashAt) > 1.35 and not isDashing then
+                lastQDashAt = now
+                local flatDir = Vector3.new(targetHRP.Position.X - hrp.Position.X, 0, targetHRP.Position.Z - hrp.Position.Z)
+                if flatDir.Magnitude > 0.05 then
+                    pcall(function()
+                        Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, targetHRP.Position)
+                    end)
+                end
+                performQDash(18)
+            end
+        end
+    end)
+
+    -- Vòng lặp tự nhận diện vũ khí & combo theo cài đặt
+    task.spawn(function()
+        while task.wait(0.12) do
+            if not _G.AiPvP_Active then continue end
+            local targetPlr, targetHRP, dist = findNearestPvPTarget()
+            if not targetPlr or not targetHRP then continue end
+
+            local weapons = gatherAvailableWeapons()
+            if #weapons == 0 then continue end
+
+            local chosen = nil
+            if dist <= 32 then
+                local closePool = {}
+                for _, w in ipairs(weapons) do
+                    if w.Category == "Melee" or w.Category == "Sword" or w.Category == "Fruit" then
+                        table.insert(closePool, w)
+                    end
+                end
+                if #closePool > 0 then
+                    weaponCycleIndex = (weaponCycleIndex % #closePool) + 1
+                    chosen = closePool[weaponCycleIndex]
+                end
+            elseif dist <= 160 then
+                local midPool = {}
+                for _, w in ipairs(weapons) do
+                    if w.Category == "Fruit" or w.Category == "Gun" or w.Category == "Sword" then
+                        table.insert(midPool, w)
+                    end
+                end
+                if #midPool > 0 then
+                    weaponCycleIndex = (weaponCycleIndex % #midPool) + 1
+                    chosen = midPool[weaponCycleIndex]
+                end
+            else
+                for _, w in ipairs(weapons) do
+                    if w.Category == "Gun" or w.Category == "Fruit" then
+                        chosen = w
+                        break
+                    end
+                end
+            end
+
+            if not chosen then
+                weaponCycleIndex = (weaponCycleIndex % #weapons) + 1
+                chosen = weapons[weaponCycleIndex]
+            end
+
+            if chosen and chosen.Tool then
+                equipWeaponTool(chosen.Tool)
+                local wDelay = math.clamp(tonumber(_G.AiWeaponDelay) or 0.35, 0.05, 3)
+                task.wait(wDelay)
+                executeComboForCategory(chosen.Category, chosen.Tool, targetPlr, targetHRP, dist)
+            end
+        end
+    end)
+end
+
+-- ==========================================
+-- HOME TAB: CỤM AI PVP, SETTING AI PVP & HỒ SƠ NGƯỜI DÙNG
 -- ==========================================
 do
     Tabs.Home:Section({ Title = "Capri Hub" })
@@ -1354,6 +1848,106 @@ do
         descKey = "WelcomeDesc",
         descArg = function() return _G.ToggleKey end,
     })
+
+    -- Cụm AI PvP trong Home
+    local aiSection = Tabs.Home:Section({ Title = tr("AiPvPSection") })
+    registerTranslatable({ ctrl = aiSection, titleKey = "AiPvPSection" })
+
+    uiControls.AiPvP_Active = aiSection:Toggle({
+        Title = tr("AiPvPActive"),
+        Value = _G.AiPvP_Active,
+        Callback = function(v)
+            local c = uiControls.AiPvP_Active
+            if c and c._syncing == true then return end
+            setAiPvPState(v == true, "Home Toggle")
+        end,
+    })
+    registerTranslatable({ ctrl = uiControls.AiPvP_Active, titleKey = "AiPvPActive" })
+
+    aiStatusCard = aiSection:Paragraph({
+        Title = tr("AiPvPStatusTitle"),
+        Desc = tr("AiPvPStatusOff"),
+    })
+    registerTranslatable({
+        ctrl = { SetTitle = function() end },
+        onRefresh = function()
+            refreshAiStatusCard()
+        end,
+    })
+
+    -- Phần Setting AI PvP ngay trong Home
+    local aiSettingSection = Tabs.Home:Section({ Title = tr("AiPvPSettingSection") })
+    registerTranslatable({ ctrl = aiSettingSection, titleKey = "AiPvPSettingSection" })
+
+    local skillOrderInput = aiSettingSection:Input({
+        Title = tr("AiSkillOrderTitle"),
+        Desc = tr("AiSkillOrderDesc"),
+        Value = tostring(_G.AiSkillOrder or "Z, X, C"),
+        Callback = function(v)
+            _G.AiSkillOrder = tostring(v or "Z, X, C")
+            SaveCapriConfig()
+        end,
+    })
+    registerTranslatable({ ctrl = skillOrderInput, titleKey = "AiSkillOrderTitle", descKey = "AiSkillOrderDesc" })
+
+    uiControls.AiSkillStartIndex = aiSettingSection:Slider({
+        Title = tr("AiSkillStartIndexTitle"),
+        Desc = tr("AiSkillStartIndexDesc"),
+        Step = 1,
+        Value = {
+            Min = 1,
+            Max = 6,
+            Default = math.clamp(tonumber(_G.AiSkillStartIndex) or 1, 1, 6),
+        },
+        Callback = Bind("AiSkillStartIndex", function(v)
+            _G.AiSkillStartIndex = math.clamp(tonumber(v) or 1, 1, 6)
+        end),
+    })
+    registerTranslatable({ ctrl = uiControls.AiSkillStartIndex, titleKey = "AiSkillStartIndexTitle", descKey = "AiSkillStartIndexDesc" })
+
+    uiControls.AiSkillDelay = aiSettingSection:Slider({
+        Title = tr("AiSkillDelayTitle"),
+        Step = 0.05,
+        Value = {
+            Min = 0.05,
+            Max = 2.5,
+            Default = math.clamp(tonumber(_G.AiSkillDelay) or 0.25, 0.05, 2.5),
+        },
+        Callback = Bind("AiSkillDelay", function(v)
+            _G.AiSkillDelay = math.clamp(tonumber(v) or 0.25, 0.05, 2.5)
+        end),
+    })
+    registerTranslatable({ ctrl = uiControls.AiSkillDelay, titleKey = "AiSkillDelayTitle" })
+
+    uiControls.AiWeaponDelay = aiSettingSection:Slider({
+        Title = tr("AiWeaponDelayTitle"),
+        Step = 0.05,
+        Value = {
+            Min = 0.05,
+            Max = 2.5,
+            Default = math.clamp(tonumber(_G.AiWeaponDelay) or 0.35, 0.05, 2.5),
+        },
+        Callback = Bind("AiWeaponDelay", function(v)
+            _G.AiWeaponDelay = math.clamp(tonumber(v) or 0.35, 0.05, 2.5)
+        end),
+    })
+    registerTranslatable({ ctrl = uiControls.AiWeaponDelay, titleKey = "AiWeaponDelayTitle" })
+
+    uiControls.AiCamLockWeapon = aiSettingSection:Dropdown({
+        Title = tr("AiCamLockWeaponTitle"),
+        Values = { "Tất cả", "Melee", "Fruit", "Sword", "Gun" },
+        Value = tostring(_G.AiCamLockWeapon or "Tất cả"),
+        Callback = Bind("AiCamLockWeapon"),
+    })
+    registerTranslatable({ ctrl = uiControls.AiCamLockWeapon, titleKey = "AiCamLockWeaponTitle" })
+
+    uiControls.AiCamLockSkill = aiSettingSection:Dropdown({
+        Title = tr("AiCamLockSkillTitle"),
+        Values = { "Tất cả", "Z", "X", "C", "V", "Không Lock" },
+        Value = tostring(_G.AiCamLockSkill or "Z"),
+        Callback = Bind("AiCamLockSkill"),
+    })
+    registerTranslatable({ ctrl = uiControls.AiCamLockSkill, titleKey = "AiCamLockSkillTitle" })
 
     local function getProfileText(plr)
         local dName = (plr and plr.DisplayName) or "Unknown"
@@ -1674,54 +2268,6 @@ AimBtn.MouseButton1Click:Connect(function()
     setUI("SilentAim_Player", _G.SilentAim_Player)
     SaveCapriConfig()
 end)
-
--- ==========================================
--- HỖ TRỢ HAKI & V4 DÙNG CHUNG (AUTO & AI PVP)
--- ==========================================
-local function ensureBusoHaki()
-    pcall(function()
-        local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-        if commF and LocalPlayer.Character and not LocalPlayer.Character:FindFirstChild("HasBuso") then
-            commF:InvokeServer("Buso")
-        end
-    end)
-end
-
-local function isRaceV4RageFull()
-    local char = LocalPlayer.Character
-    if not char then return false end
-    local trans = char:FindFirstChild("RaceTransformed")
-    if trans and trans:IsA("BoolValue") and trans.Value == true then
-        return false
-    end
-    local energy = char:FindFirstChild("RaceEnergy")
-    if energy and (energy:IsA("NumberValue") or energy:IsA("IntValue")) then
-        return tonumber(energy.Value) >= 1
-    end
-    local attrEnergy = char:GetAttribute("RaceEnergy") or LocalPlayer:GetAttribute("RaceEnergy")
-    if type(attrEnergy) == "number" then
-        return attrEnergy >= 1
-    end
-    return false
-end
-
-local function tryActivateRaceV4WhenReady()
-    if not isRaceV4RageFull() then return false end
-    local ok = false
-    pcall(function()
-        local char = LocalPlayer.Character
-        local awak = (LocalPlayer:FindFirstChild("Backpack") and LocalPlayer.Backpack:FindFirstChild("Awakening")) or (char and char:FindFirstChild("Awakening"))
-        if awak and awak:FindFirstChild("RemoteFunction") then
-            awak.RemoteFunction:InvokeServer(true)
-            ok = true
-        end
-        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Y, false, game)
-        task.delay(0.05, function()
-            pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Y, false, game) end)
-        end)
-    end)
-    return ok
-end
 
 -- ==========================================
 -- MAIN TAB: FAST ATTACK, GUN M1, FRUIT M1, AUTO V3/V4/HAKI/KEN/FLEE
@@ -2150,407 +2696,6 @@ do
 
     uiControls.AutoFleeHP = Tabs.Main:Slider({ Title = tr("AutoFleeHP"), Step = 1, Value = { Min = 1, Max = 100, Default = _G.AutoFleeHP }, Callback = Bind("AutoFleeHP") })
     registerTranslatable({ ctrl = uiControls.AutoFleeHP, titleKey = "AutoFleeHP" })
-end
-
--- ==========================================
--- HỆ THỐNG CAPRI AI PVP (HEY CAPRI / CAPRI STOP)
--- ==========================================
-local setAiPvPState = nil
-
-do
-    local aiStatusCard = nil
-    local lastQDashAt = 0
-    local lastJumpAt = 0
-    local skillCooldowns = {}
-    local weaponCycleIndex = 1
-
-    local function refreshAiStatusCard()
-        if not aiStatusCard then return end
-        local active = (_G.AiPvP_Active == true)
-        pcall(function()
-            aiStatusCard:SetTitle(tr("AiPvPStatusTitle"))
-            aiStatusCard:SetDesc(active and tr("AiPvPStatusOn") or tr("AiPvPStatusOff"))
-        end)
-    end
-
-    local function findNearestPvPTarget()
-        local myChar = LocalPlayer.Character
-        local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
-        if not myHRP then return nil, nil, math.huge end
-
-        -- Nếu người chơi đã chọn mục tiêu cụ thể và bật AimPlayer thì ưu tiên mục tiêu đó nếu còn hợp lệ
-        if _G.AimSelectedPlayer_Active and (_G.SelectedAimPlayer or "") ~= "" then
-            local sel = Players:FindFirstChild(_G.SelectedAimPlayer)
-            if sel and sel ~= LocalPlayer and sel.Character and sel:GetAttribute("PvpDisabled") ~= true then
-                local r = sel.Character:FindFirstChild("HumanoidRootPart")
-                local h = sel.Character:FindFirstChildOfClass("Humanoid")
-                if r and h and h.Health > 0 then
-                    return sel, r, (r.Position - myHRP.Position).Magnitude
-                end
-            end
-        end
-
-        local bestPlr, bestHRP, bestDist = nil, nil, math.huge
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer and p.Character and p:GetAttribute("PvpDisabled") ~= true then
-                local r = p.Character:FindFirstChild("HumanoidRootPart")
-                local h = p.Character:FindFirstChildOfClass("Humanoid")
-                if r and h and h.Health > 0 then
-                    local d = (r.Position - myHRP.Position).Magnitude
-                    if d < bestDist then
-                        bestDist = d
-                        bestPlr = p
-                        bestHRP = r
-                    end
-                end
-            end
-        end
-        return bestPlr, bestHRP, bestDist
-    end
-
-    local function classifyTool(tool)
-        if not tool or not tool:IsA("Tool") then return nil end
-        local tip = tostring(tool.ToolTip or "")
-        if tip == "Melee" then return "Melee" end
-        if tip == "Blox Fruit" then return "Fruit" end
-        if tip == "Sword" then return "Sword" end
-        if tip == "Gun" then return "Gun" end
-        local n = string.lower(tool.Name)
-        if n:find("fruit", 1, true) or n:find("nomi", 1, true) then return "Fruit" end
-        if n:find("gun", 1, true) or n:find("pistol", 1, true) or n:find("rifle", 1, true) or n:find("bow", 1, true) or n:find("dragonstorm", 1, true) then return "Gun" end
-        if n:find("sword", 1, true) or n:find("katana", 1, true) or n:find("cutlass", 1, true) or n:find("blade", 1, true) or n:find("anchor", 1, true) or n:find("cdk", 1, true) or n:find("ttk", 1, true) then return "Sword" end
-        return "Melee"
-    end
-
-    local function gatherAvailableWeapons()
-        local buckets = { Melee = {}, Fruit = {}, Sword = {}, Gun = {} }
-        for _, src in ipairs({ LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }) do
-            if src then
-                for _, item in ipairs(src:GetChildren()) do
-                    local cat = classifyTool(item)
-                    if cat and buckets[cat] then
-                        table.insert(buckets[cat], item)
-                    end
-                end
-            end
-        end
-        local ordered = {}
-        for _, cat in ipairs({ "Melee", "Fruit", "Sword", "Gun" }) do
-            if buckets[cat][1] then
-                table.insert(ordered, { Category = cat, Tool = buckets[cat][1] })
-            end
-        end
-        return ordered
-    end
-
-    local function equipWeaponTool(tool)
-        if not tool or not tool.Parent then return end
-        local char = LocalPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if char and hum and hum.Health > 0 and tool.Parent ~= char then
-            pcall(function()
-                hum:EquipTool(tool)
-            end)
-        end
-    end
-
-    local function fireSkillKey(toolName, keyCode, keyTag, cooldownSec)
-        local cdKey = tostring(toolName or "Default") .. "_" .. keyTag
-        local now = os.clock()
-        if skillCooldowns[cdKey] and (now - skillCooldowns[cdKey]) < cooldownSec then
-            return false
-        end
-        skillCooldowns[cdKey] = now
-        if getgenv().CapriMarkCombat then getgenv().CapriMarkCombat() end
-        pcall(function()
-            VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-            task.delay(0.05, function()
-                pcall(function() VirtualInputManager:SendKeyEvent(false, keyCode, false, game) end)
-            end)
-        end)
-        return true
-    end
-
-    local function executeComboForCategory(category, tool, targetPlr, targetHRP, dist)
-        if not tool or not targetHRP then return end
-        local pred = targetHRP.Position + ((targetHRP.AssemblyLinearVelocity or Vector3.zero) * (_G.PredictionStrength or 0.165))
-
-        -- Hướng camera & nhân vật về phía mục tiêu (không fly, giữ nguyên vị trí)
-        pcall(function()
-            local camPos = Camera.CFrame.Position
-            Camera.CFrame = CFrame.lookAt(camPos, pred)
-        end)
-
-        if category == "Melee" then
-            if dist <= 38 then
-                if getgenv().CapriSendHitBatch then
-                    getgenv().CapriSendHitBatch({ { Model = targetPlr.Character, Root = targetHRP, Head = targetPlr.Character:FindFirstChild("Head") or targetHRP } })
-                end
-                pcall(function() VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0); task.wait(0.03); VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0) end)
-                if dist <= 22 then
-                    fireSkillKey(tool.Name, Enum.KeyCode.Z, "Z", 1.1)
-                    task.wait(0.08)
-                    fireSkillKey(tool.Name, Enum.KeyCode.X, "X", 1.8)
-                    task.wait(0.08)
-                    fireSkillKey(tool.Name, Enum.KeyCode.C, "C", 2.4)
-                end
-            end
-        elseif category == "Fruit" then
-            local remote = tool:FindFirstChild("LeftClickRemote")
-            local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-            if remote and myHRP and dist <= 260 then
-                if getgenv().CapriMarkCombat then getgenv().CapriMarkCombat() end
-                local dir = (pred - myHRP.Position)
-                if dir.Magnitude > 0.01 then
-                    pcall(function() remote:FireServer(dir.Unit, 1, true) end)
-                end
-            end
-            if dist <= 180 then
-                fireSkillKey(tool.Name, Enum.KeyCode.Z, "Z", 1.4)
-                task.wait(0.08)
-                fireSkillKey(tool.Name, Enum.KeyCode.X, "X", 2.0)
-                task.wait(0.08)
-                fireSkillKey(tool.Name, Enum.KeyCode.C, "C", 2.6)
-            end
-        elseif category == "Sword" then
-            if dist <= 45 then
-                if getgenv().CapriSendHitBatch then
-                    getgenv().CapriSendHitBatch({ { Model = targetPlr.Character, Root = targetHRP, Head = targetPlr.Character:FindFirstChild("Head") or targetHRP } })
-                end
-                fireSkillKey(tool.Name, Enum.KeyCode.Z, "Z", 1.3)
-                task.wait(0.08)
-                fireSkillKey(tool.Name, Enum.KeyCode.X, "X", 2.0)
-            end
-        elseif category == "Gun" then
-            if dist <= 320 then
-                if getgenv().CapriFireGunAtPart then
-                    getgenv().CapriFireGunAtPart(tool, targetHRP)
-                end
-                fireSkillKey(tool.Name, Enum.KeyCode.Z, "Z", 1.5)
-                task.wait(0.08)
-                fireSkillKey(tool.Name, Enum.KeyCode.X, "X", 2.2)
-            end
-        end
-    end
-
-    setAiPvPState = function(enabled, sourceLabel)
-        local nextState = (enabled == true)
-        if _G.AiPvP_Active == nextState then
-            refreshAiStatusCard()
-            return
-        end
-        _G.AiPvP_Active = nextState
-        getgenv().Capri.AIPvPActive = nextState
-
-        if nextState then
-            ensureBusoHaki()
-            if isRaceV4RageFull() then
-                tryActivateRaceV4WhenReady()
-            end
-            _G.SilentAim_Player = true
-            _G.FastAttackPlayer = true
-            setUI("SilentAim_Player", true)
-            setUI("FastAttackPlayer", true)
-            setUI("AiPvP_Active", true)
-            refreshFloatingVisibility()
-            PlayCapriSound(CapriSounds.FeatureOn, 1, 0.08)
-            notifyCapri("Capri AI PvP", (_G.CapriLanguage == "English")
-                and ("AI PvP activated" .. (sourceLabel and (" (" .. sourceLabel .. ")") or "") .. ". Type \"Capri Stop\" to stop.")
-                or ("Đã kích hoạt AI PvP" .. (sourceLabel and (" (" .. sourceLabel .. ")") or "") .. "! Gõ \"Capri Stop\" để dừng."), 3)
-        else
-            getgenv().Capri.AIPvPTarget = nil
-            setUI("AiPvP_Active", false)
-            refreshFloatingVisibility()
-            pcall(function()
-                local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-                local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-                if hum and hrp then
-                    hum:MoveTo(hrp.Position)
-                end
-            end)
-            PlayCapriSound(CapriSounds.FeatureOff, 1, 0.08)
-            notifyCapri("Capri AI PvP", (_G.CapriLanguage == "English")
-                and "AI PvP stopped (Capri Stop)."
-                or "Đã dừng AI PvP (Capri Stop).", 2.5)
-        end
-        refreshAiStatusCard()
-    end
-
-    getgenv().CapriSetAIPvP = setAiPvPState
-
-    -- Lắng nghe lệnh chat "Hey Capri" và "Capri Stop" (hỗ trợ cả Chat cũ & TextChatService)
-    local function handleChatCommand(rawText)
-        if type(rawText) ~= "string" then return end
-        local cleaned = rawText:lower():gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
-        if cleaned == "" then return end
-
-        if cleaned == "capri stop" or cleaned:find("capri stop", 1, true) then
-            setAiPvPState(false, "Capri Stop")
-        elseif cleaned == "hey capri" or cleaned:find("hey capri", 1, true) then
-            setAiPvPState(true, "Hey Capri")
-        end
-    end
-
-    LocalPlayer.Chatted:Connect(function(msg)
-        handleChatCommand(msg)
-    end)
-
-    pcall(function()
-        if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-            TextChatService.MessageReceived:Connect(function(textChatMessage)
-                local src = textChatMessage.TextSource
-                if src and src.UserId == LocalPlayer.UserId then
-                    handleChatCommand(textChatMessage.Text)
-                end
-            end)
-        end
-    end)
-
-    -- Vòng lặp di chuyển (Đi bộ + Jump + Q Dash, KHÔNG Fly trừ khi _G.Fly bật) & Auto Haki / Auto V4 đầy nộ
-    task.spawn(function()
-        while task.wait(0.08) do
-            if not _G.AiPvP_Active then
-                getgenv().Capri.AIPvPTarget = nil
-                continue
-            end
-
-            -- Auto bật Haki & Auto bật tộc V4 khi đầy thanh nộ
-            ensureBusoHaki()
-            if isRaceV4RageFull() then
-                tryActivateRaceV4WhenReady()
-            end
-
-            local char = LocalPlayer.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not char or not hrp or not hum or hum.Health <= 0 then
-                continue
-            end
-
-            local targetPlr, targetHRP, dist = findNearestPvPTarget()
-            getgenv().Capri.AIPvPTarget = targetHRP
-            if not targetPlr or not targetHRP then
-                continue
-            end
-
-            -- Cập nhật CurrentTarget cho SilentAim / CamLock của script
-            if not _G.AimSelectedPlayer_Active then
-                getgenv().Capri.CurrentTarget = targetHRP
-            end
-
-            -- Di chuyển thuần túy bằng đi bộ + nhảy + phím Q dash (không dùng Fly nếu chưa được cho phép)
-            local goalPos = targetHRP.Position
-            pcall(function()
-                hum:MoveTo(goalPos)
-            end)
-
-            local now = os.clock()
-            -- Nhảy khi mục tiêu ở cao hơn hoặc khoảng cách trung bình
-            if (goalPos.Y - hrp.Position.Y > 4 or (dist > 14 and dist < 75)) and (now - lastJumpAt) > 0.75 then
-                lastJumpAt = now
-                pcall(function()
-                    hum:ChangeState(Enum.HumanoidStateType.Jumping)
-                    if not _G.Fly then
-                        hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, math.max(hrp.AssemblyLinearVelocity.Y, 55), hrp.AssemblyLinearVelocity.Z)
-                    end
-                end)
-            end
-
-            -- Dùng phím Q Dash để rút ngắn khoảng cách nhanh khi mục tiêu ở xa > 20 studs
-            if dist > 20 and dist < 240 and (now - lastQDashAt) > 1.35 and not isDashing then
-                lastQDashAt = now
-                local flatDir = Vector3.new(targetHRP.Position.X - hrp.Position.X, 0, targetHRP.Position.Z - hrp.Position.Z)
-                if flatDir.Magnitude > 0.05 then
-                    pcall(function()
-                        Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, targetHRP.Position)
-                    end)
-                end
-                performQDash(18)
-            end
-        end
-    end)
-
-    -- Vòng lặp tự nhận diện vũ khí & thực hiện combo Melee / Fruit / Sword / Gun trơn tru
-    task.spawn(function()
-        while task.wait(0.14) do
-            if not _G.AiPvP_Active then continue end
-            local targetPlr, targetHRP, dist = findNearestPvPTarget()
-            if not targetPlr or not targetHRP then continue end
-
-            local weapons = gatherAvailableWeapons()
-            if #weapons == 0 then continue end
-
-            local chosen = nil
-            if dist <= 32 then
-                -- Ưu tiên Melee / Sword / Fruit ở cự ly gần, xoay vòng mượt mà
-                local closePool = {}
-                for _, w in ipairs(weapons) do
-                    if w.Category == "Melee" or w.Category == "Sword" or w.Category == "Fruit" then
-                        table.insert(closePool, w)
-                    end
-                end
-                if #closePool > 0 then
-                    weaponCycleIndex = (weaponCycleIndex % #closePool) + 1
-                    chosen = closePool[weaponCycleIndex]
-                end
-            elseif dist <= 160 then
-                -- Cự ly trung bình: ưu tiên Fruit / Gun / Sword / Melee
-                local midPool = {}
-                for _, w in ipairs(weapons) do
-                    if w.Category == "Fruit" or w.Category == "Gun" or w.Category == "Sword" then
-                        table.insert(midPool, w)
-                    end
-                end
-                if #midPool > 0 then
-                    weaponCycleIndex = (weaponCycleIndex % #midPool) + 1
-                    chosen = midPool[weaponCycleIndex]
-                end
-            else
-                -- Xa > 160: ưu tiên Gun hoặc Fruit tầm xa
-                for _, w in ipairs(weapons) do
-                    if w.Category == "Gun" or w.Category == "Fruit" then
-                        chosen = w
-                        break
-                    end
-                end
-            end
-
-            if not chosen then
-                weaponCycleIndex = (weaponCycleIndex % #weapons) + 1
-                chosen = weapons[weaponCycleIndex]
-            end
-
-            if chosen and chosen.Tool then
-                equipWeaponTool(chosen.Tool)
-                task.wait(0.05)
-                executeComboForCategory(chosen.Category, chosen.Tool, targetPlr, targetHRP, dist)
-            end
-        end
-    end)
-
-    registerTranslatable({
-        ctrl = { SetTitle = function() end },
-        onRefresh = function()
-            refreshAiStatusCard()
-        end,
-    })
-
-    -- Gắn điều khiển vào tab PVP
-    uiControls.AiPvP_Active = Tabs.PvP:Toggle({
-        Title = tr("AiPvPActive"),
-        Value = _G.AiPvP_Active,
-        Callback = function(v)
-            local c = uiControls.AiPvP_Active
-            if c and c._syncing == true then return end
-            setAiPvPState(v == true, "Toggle")
-        end,
-    })
-    registerTranslatable({ ctrl = uiControls.AiPvP_Active, titleKey = "AiPvPActive" })
-
-    aiStatusCard = Tabs.PvP:Paragraph({
-        Title = tr("AiPvPStatusTitle"),
-        Desc = tr("AiPvPStatusOff"),
-    })
 end
 
 -- ==========================================
