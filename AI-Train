@@ -1525,7 +1525,7 @@ local function applyAllTranslations()
                 pcall(function() ctrl:SetDesc(tr(item.descKey, arg)) end)
             end
             if type(item.onRefresh) == "function" then
-                pcall(item.onRefresh, ctrl)
+                pcall(function() item.onRefresh(ctrl) end)
             end
         end
     end
@@ -2355,8 +2355,34 @@ do
     uiControls.SuperDash_Active = Tabs.PvP:Toggle({ Title = tr("SuperDashActive"), Value = _G.SuperDash_Active, Callback = Bind("SuperDash_Active", function(v) DashBtn.Visible = v end) })
     registerTranslatable({ ctrl = uiControls.SuperDash_Active, titleKey = "SuperDashActive" })
 
-    -- Auto Soru (chuyển vào tab PVP)
-    local autoSoruConn = nil
+    -- Auto Soru (tích hợp Capri: tự động Soru vào người chơi đang bị aim)
+    local autoSoruGen = 0
+
+    local function getAimedPlayerRoot()
+        local curTarget = getgenv().Capri and getgenv().Capri.CurrentTarget
+        if curTarget and curTarget:IsA("BasePart") and curTarget.Parent then
+            local model = curTarget:FindFirstAncestorOfClass("Model")
+            local plr = model and Players:GetPlayerFromCharacter(model)
+            local hum = model and model:FindFirstChildOfClass("Humanoid")
+            local root = model and (model:FindFirstChild("HumanoidRootPart") or curTarget)
+            if plr and plr ~= LocalPlayer and hum and hum.Health > 0 and root then
+                return root
+            end
+        end
+
+        local selectedName = _G.SelectedAimPlayer or ""
+        if selectedName ~= "" then
+            local plr = Players:FindFirstChild(selectedName)
+            local char = plr and plr ~= LocalPlayer and plr.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if hum and hum.Health > 0 and root then
+                return root
+            end
+        end
+
+        return nil
+    end
 
     local function soruTo(targetPosition)
         local Character = LocalPlayer.Character
@@ -2372,61 +2398,37 @@ do
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
         local commE = remotes and remotes:FindFirstChild("CommE")
         if commE then
-            commE:FireServer(
-                "Soru",
-                startCFrame,
-                finalCFrame,
-                Workspace:GetServerTimeNow(),
-                math.random(1, 999999999)
-            )
+            pcall(function()
+                commE:FireServer(
+                    "Soru",
+                    startCFrame,
+                    finalCFrame,
+                    Workspace:GetServerTimeNow(),
+                    math.random(1, 999999999)
+                )
+            end)
         end
     end
 
-    local function soruToClosestPlayer()
-        local closestPlayer, shortestDistance = nil, math.huge
-        local Character = LocalPlayer.Character
-        local myRoot = Character and Character:FindFirstChild("HumanoidRootPart")
-        if not myRoot then return end
-        local myPos = myRoot.Position
-
-        for _, player in ipairs(Players:GetPlayers()) do
-            if player ~= LocalPlayer then
-                local otherChar = player.Character
-                local otherHum = otherChar and otherChar:FindFirstChildOfClass("Humanoid")
-                local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
-                if otherHum and otherRoot and otherHum.Health > 0 then
-                    local distance = (otherRoot.Position - myPos).Magnitude
-                    if distance < shortestDistance then
-                        shortestDistance = distance
-                        closestPlayer = player
-                    end
-                end
-            end
-        end
-
-        local targetChar = closestPlayer and closestPlayer.Character
-        local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
-        if targetRoot then
-            soruTo((targetRoot.CFrame * CFrame.new(0, 0, 3)).Position)
-        end
+    local function soruToAimedPlayer()
+        local targetRoot = getAimedPlayerRoot()
+        if not targetRoot then return end
+        soruTo((targetRoot.CFrame * CFrame.new(0, 0, 3)).Position)
     end
 
     local function startAutoSoru()
-        if autoSoruConn then return end
-        autoSoruConn = task.spawn(function()
-            while _G.AutoSoru do
-                pcall(soruToClosestPlayer)
-                task.wait(1)
+        autoSoruGen += 1
+        local myGen = autoSoruGen
+        task.spawn(function()
+            while autoSoruGen == myGen and _G.AutoSoru do
+                pcall(soruToAimedPlayer)
+                task.wait(0.25)
             end
-            autoSoruConn = nil
         end)
     end
 
     local function stopAutoSoru()
-        if autoSoruConn then
-            pcall(task.cancel, autoSoruConn)
-            autoSoruConn = nil
-        end
+        autoSoruGen += 1
     end
 
     uiControls.AutoSoru = Tabs.PvP:Toggle({
