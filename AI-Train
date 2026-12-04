@@ -14,39 +14,103 @@ local TweenService = game:GetService("TweenService")
 local Camera = Workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
+-- ==========================================
+-- LỚP TƯƠNG THÍCH MỌI EXECUTOR (SAFE ENV)
+-- ==========================================
+local function safeFn(fn)
+    return type(fn) == "function" and fn or nil
+end
+
+local envWriteFile = safeFn(writefile)
+local envReadFile = safeFn(readfile)
+local envIsFile = safeFn(isfile)
+local envSetClipboard = safeFn(setclipboard) or safeFn(toclipboard)
+local envHookMetamethod = safeFn(hookmetamethod)
+local envGetNamecallMethod = safeFn(getnamecallmethod)
+local envCheckCaller = safeFn(checkcaller) or function() return false end
+local envGetGC = safeFn(getgc) or safeFn(get_gc_objects)
+local envGetUpvalues = safeFn(debug and debug.getupvalues) or safeFn(getupvalues)
+local envGetUpvalue = safeFn(debug and debug.getupvalue) or safeFn(getupvalue)
+local envSetUpvalue = safeFn(debug and debug.setupvalue) or safeFn(setupvalue)
+local envSetHiddenProperty = safeFn(sethiddenproperty) or safeFn(set_hidden_property)
+local envSetFpsCap = safeFn(setfpscap) or safeFn(set_fps_cap)
+local envFireClickDetector = safeFn(fireclickdetector) or safeFn(fire_click_detector)
+local envFireProximityPrompt = safeFn(fireproximityprompt) or safeFn(fire_proximity_prompt)
+local envDrawingNew = safeFn(Drawing and Drawing.new)
+
+local function canUseFileSystem()
+    return envWriteFile ~= nil and envReadFile ~= nil and envIsFile ~= nil
+end
+
+local function safeFileExists(path)
+    if not envIsFile then return false end
+    local ok, res = pcall(envIsFile, path)
+    return ok and res == true
+end
+
+local function safeReadFile(path)
+    if not envReadFile then return nil end
+    local ok, res = pcall(envReadFile, path)
+    return ok and res or nil
+end
+
+local function safeWriteFile(path, content)
+    if not envWriteFile then return false end
+    local ok = pcall(envWriteFile, path, content)
+    return ok == true
+end
+
+local function safeCopyClipboard(text)
+    if not envSetClipboard then return false end
+    return pcall(envSetClipboard, tostring(text or ""))
+end
+
+local function safeGetUiParent()
+    local okCore, resCore = pcall(function()
+        local _ = CoreGui.Name
+        return CoreGui
+    end)
+    if okCore and resCore then
+        return resCore
+    end
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+    return pg
+end
+
+local function safeParentGui(gui)
+    if not gui then return end
+    local ok1 = pcall(function()
+        gui.Parent = CoreGui
+    end)
+    if ok1 and gui.Parent == CoreGui then
+        return
+    end
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+    if pg then
+        pcall(function() gui.Parent = pg end)
+    end
+end
+
 local CONFIG_FILE = "Capri_Independent_Config.json"
 local LEGACY_CAPRI_FILE = "CapriHub_Combat_V4.json"
 
 -- Dọn dẹp GUI nổi, bridge, sound container, banner và Drawing cũ nếu chạy lại script
-pcall(function()
-    if CoreGui:FindFirstChild("CapriFloatingGui") then
-        CoreGui.CapriFloatingGui:Destroy()
+for _, container in ipairs({ CoreGui, LocalPlayer:FindFirstChildOfClass("PlayerGui") }) do
+    if container then
+        pcall(function()
+            for _, childName in ipairs({
+                "CapriFloatingGui",
+                "CapriHomeProfileBridge",
+                "CapriSoundContainer",
+                "CapriSoundCaptionGui",
+                "CapriLockHotkeyGui",
+            }) do
+                local obj = container:FindFirstChild(childName)
+                if obj then obj:Destroy() end
+            end
+        end)
     end
-    if CoreGui:FindFirstChild("CapriHomeProfileBridge") then
-        CoreGui.CapriHomeProfileBridge:Destroy()
-    end
-    if CoreGui:FindFirstChild("CapriSoundContainer") then
-        CoreGui.CapriSoundContainer:Destroy()
-    end
-    if CoreGui:FindFirstChild("CapriSoundCaptionGui") then
-        CoreGui.CapriSoundCaptionGui:Destroy()
-    end
-end)
-pcall(function()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    if pg and pg:FindFirstChild("CapriFloatingGui") then
-        pg.CapriFloatingGui:Destroy()
-    end
-    if pg and pg:FindFirstChild("CapriLockHotkeyGui") then
-        pg.CapriLockHotkeyGui:Destroy()
-    end
-    if pg and pg:FindFirstChild("CapriSoundContainer") then
-        pg.CapriSoundContainer:Destroy()
-    end
-    if pg and pg:FindFirstChild("CapriSoundCaptionGui") then
-        pg.CapriSoundCaptionGui:Destroy()
-    end
-end)
+end
 
 for _, globalDrawName in ipairs({
     "CapriFOVCircle",
@@ -523,22 +587,32 @@ local function tr(key, ...)
     return val
 end
 
--- Nạp thư viện WindUI độc lập
+-- Nạp thư viện WindUI độc lập (hỗ trợ nhiều executor)
 local function LoadWindUI()
-    if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile("WindUI_Source.lua") then
-        local ok, lib = pcall(function()
-            return loadstring(readfile("WindUI_Source.lua"))()
-        end)
-        if ok and type(lib) == "table" and type(lib.CreateWindow) == "function" then
-            return lib
+    if safeFileExists("WindUI_Source.lua") then
+        local src = safeReadFile("WindUI_Source.lua")
+        if src then
+            local fn = loadstring(src)
+            if type(fn) == "function" then
+                local ok, lib = pcall(fn)
+                if ok and type(lib) == "table" and type(lib.CreateWindow) == "function" then
+                    return lib
+                end
+            end
         end
     end
 
-    local ok, lib = pcall(function()
-        return loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+    local okGet, raw = pcall(function()
+        return game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua")
     end)
-    if ok and type(lib) == "table" and type(lib.CreateWindow) == "function" then
-        return lib
+    if okGet and type(raw) == "string" and raw ~= "" then
+        local fn = loadstring(raw)
+        if type(fn) == "function" then
+            local ok, lib = pcall(fn)
+            if ok and type(lib) == "table" and type(lib.CreateWindow) == "function" then
+                return lib
+            end
+        end
     end
 
     return nil
@@ -703,7 +777,6 @@ _G.CapriLanguage = normalizeLanguage(_G.CapriLanguage)
 _G.CapriSoundVolume = math.clamp(tonumber(_G.CapriSoundVolume) or 100, 0, 200)
 _G.CapriHideText = (_G.CapriHideText == true)
 
--- Chuẩn hóa giá trị cũ nếu từng lưu tiếng Trung trước đó
 do
     local bountyMap = {
         ["大于3m"] = "Trên 3M",
@@ -735,17 +808,13 @@ local CapriSounds = {
 
 local SoundFolder = Instance.new("Folder")
 SoundFolder.Name = "CapriSoundContainer"
-if not pcall(function() SoundFolder.Parent = CoreGui end) then
-    SoundFolder.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+safeParentGui(SoundFolder)
 
 local CaptionGui = Instance.new("ScreenGui")
 CaptionGui.Name = "CapriSoundCaptionGui"
 CaptionGui.ResetOnSpawn = false
 CaptionGui.DisplayOrder = 999
-if not pcall(function() CaptionGui.Parent = CoreGui end) then
-    CaptionGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+safeParentGui(CaptionGui)
 
 local CaptionFrame = Instance.new("Frame")
 CaptionFrame.Name = "CaptionContainer"
@@ -1010,9 +1079,7 @@ getgenv().Capri.SwordXUltraUntil = 0
 local FloatGUI = Instance.new("ScreenGui")
 FloatGUI.Name = "CapriFloatingGui"
 FloatGUI.ResetOnSpawn = false
-if not pcall(function() FloatGUI.Parent = CoreGui end) then
-    FloatGUI.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+safeParentGui(FloatGUI)
 
 local function createCircleBtn(name, text, posScale, textColor, textSize)
     local btn = Instance.new("TextButton")
@@ -1079,24 +1146,26 @@ local function CollectCapriConfig()
 end
 
 local function SaveCapriConfig()
-    if typeof(writefile) ~= "function" then return end
+    if not canUseFileSystem() then return end
     pcall(function()
-        writefile(CONFIG_FILE, HttpService:JSONEncode(CollectCapriConfig()))
+        safeWriteFile(CONFIG_FILE, HttpService:JSONEncode(CollectCapriConfig()))
     end)
 end
 
 local function LoadCapriConfig()
-    if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then return end
+    if not canUseFileSystem() then return end
     local fileToUse = nil
-    if isfile(CONFIG_FILE) then
+    if safeFileExists(CONFIG_FILE) then
         fileToUse = CONFIG_FILE
-    elseif isfile(LEGACY_CAPRI_FILE) then
+    elseif safeFileExists(LEGACY_CAPRI_FILE) then
         fileToUse = LEGACY_CAPRI_FILE
     end
     if not fileToUse then return end
 
+    local raw = safeReadFile(fileToUse)
+    if not raw then return end
     local ok, decoded = pcall(function()
-        return HttpService:JSONDecode(readfile(fileToUse))
+        return HttpService:JSONDecode(raw)
     end)
     if ok and type(decoded) == "table" then
         for k in pairs(CapriDefaults) do
@@ -1127,7 +1196,6 @@ local function isAnyPlayerAimEnabled()
     return (_G.SilentAim_Player == true) or (_G.AimSelectedPlayer_Active == true)
 end
 
--- Đồng bộ hiển thị nút nổi ban đầu
 local function refreshFloatingVisibility()
     local aimOn = isAnyPlayerAimEnabled()
     CamBtn.Visible = _G.CamLock_Player or _G.CamLock_Active
@@ -1141,13 +1209,18 @@ local function refreshFloatingVisibility()
 end
 refreshFloatingVisibility()
 
--- Tương tác nút nổi
-V4Btn.MouseButton1Click:Connect(function()
+local function safeSendKey(keyCode, down)
     pcall(function()
-        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Y, false, game)
-        task.wait(0.05)
-        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Y, false, game)
+        if VirtualInputManager and VirtualInputManager.SendKeyEvent then
+            VirtualInputManager:SendKeyEvent(down, keyCode, false, game)
+        end
     end)
+end
+
+V4Btn.MouseButton1Click:Connect(function()
+    safeSendKey(Enum.KeyCode.Y, true)
+    task.wait(0.05)
+    safeSendKey(Enum.KeyCode.Y, false)
     V4Btn.BackgroundColor3 = Color3.fromRGB(0, 255, 128)
     task.delay(0.15, function()
         if V4Btn then V4Btn.BackgroundColor3 = Color3.fromRGB(40, 40, 40) end
@@ -1249,7 +1322,8 @@ end
 for _, b in ipairs({ CamBtn, AimBtn, JumpBtn, V4Btn, DashBtn }) do makeDraggable(b) end
 
 -- Khởi tạo Window WindUI độc lập
-local themes = WindUI:GetThemes()
+local themes = {}
+pcall(function() themes = WindUI:GetThemes() or {} end)
 if not themes[_G.Theme] then
     _G.Theme = "Dark"
 end
@@ -1313,11 +1387,8 @@ task.spawn(function()
         end
     end
     for _ = 1, 16 do
-        pcall(function() scanForOpenIcon(CoreGui) end)
-        pcall(function()
-            local pg = LocalPlayer:FindFirstChild("PlayerGui")
-            if pg then scanForOpenIcon(pg) end
-        end)
+        local uiParent = safeGetUiParent()
+        if uiParent then pcall(scanForOpenIcon, uiParent) end
         task.wait(0.25)
     end
 end)
@@ -1337,7 +1408,6 @@ local tabTitleKeys = {
     Settings = "TabSettings",
 }
 
--- Đặt tab "home" ở vị trí đầu tiên trên danh sách tab
 local Tabs = {
     Home = Window:Tab({ Title = tr("TabHome"), Icon = "home" }),
     Main = Window:Tab({ Title = tr("TabMain") }),
@@ -1365,7 +1435,6 @@ local function setTabTitle(tabKey, newTitle)
     end)
 end
 
--- Gắn âm thanh và banner chữ chạy khi bấm vào từng tab (Home / Siêu Bá Khí / Các tab khác)
 local function OnTabSelected(tabKey)
     if tabKey == "Home" then
         PlayCapriSound(CapriSounds.HomeTab, 1, 0.15, "SoundCaptionHome", 3.5)
@@ -1400,7 +1469,6 @@ for tabKey, tabObj in pairs(Tabs) do
     end
 end
 
--- Theo dõi chuyển tab trực tiếp trên GUI của WindUI để đảm bảo luôn phát khi bấm tab
 task.spawn(function()
     local hookCount = 0
     local function hookButton(inst)
@@ -1452,11 +1520,8 @@ task.spawn(function()
     end
 
     for _ = 1, 20 do
-        pcall(function() scanContainer(CoreGui) end)
-        pcall(function()
-            local pg = LocalPlayer:FindFirstChild("PlayerGui")
-            if pg then scanContainer(pg) end
-        end)
+        local uiParent = safeGetUiParent()
+        if uiParent then pcall(scanContainer, uiParent) end
         if hookCount > 0 then break end
         task.wait(0.25)
     end
@@ -1528,7 +1593,7 @@ local function applyAllTranslations()
                 pcall(function() ctrl:SetDesc(tr(item.descKey, arg)) end)
             end
             if type(item.onRefresh) == "function" then
-                pcall(function() item.onRefresh, ctrl) end
+                pcall(item.onRefresh, ctrl)
             end
         end
     end
@@ -1702,7 +1767,6 @@ do
         descKey = "HideTextDesc",
     })
 
-    -- Phần hiển thị ảnh avatar, Display Name và Username nằm ở cuối tab "home"
     Tabs.Home:Divider()
 
     local okCard = pcall(function()
@@ -1720,9 +1784,7 @@ do
         local bridgeGui = Instance.new("ScreenGui")
         bridgeGui.Name = "CapriHomeProfileBridge"
         bridgeGui.ResetOnSpawn = false
-        if not pcall(function() bridgeGui.Parent = CoreGui end) then
-            bridgeGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-        end
+        safeParentGui(bridgeGui)
 
         local frame = Instance.new("Frame")
         frame.Name = "ProfileCard"
@@ -1995,9 +2057,9 @@ do
             RegisterAttack:FireServer(0)
             RegisterHit:FireServer(targets[1].Head, hitList)
         end)
-        if useEnc and State.FoundRemote and State.FoundRemoteId then
+        if useEnc and State.FoundRemote and State.FoundRemoteId and bit32 then
             pcall(function()
-                local seedVal = RemoteSeed and RemoteSeed:InvokeServer() or 1
+                local seedVal = (RemoteSeed and RemoteSeed.InvokeServer) and RemoteSeed:InvokeServer() or 1
                 local encId = bit32.bxor(State.FoundRemoteId + 909090, seedVal * 2)
                 local shift = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
                 local encName = string.gsub("RE/RegisterHit", ".", function(c)
@@ -2059,12 +2121,12 @@ do
     end
 
     local function initDragon()
-        if dragonReady then return end
+        if dragonReady or not envGetUpvalues then return end
         local ok = pcall(function()
             local cc = require(ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("CombatController"))
-            for _, v in ipairs(debug.getupvalues(cc.Attack)) do
+            for _, v in ipairs(envGetUpvalues(cc.Attack)) do
                 if type(v) == "function" then
-                    for i, uv in ipairs(debug.getupvalues(v)) do
+                    for i, uv in ipairs(envGetUpvalues(v)) do
                         if uv == 727595 then
                             shootFunc = v
                             idx = { u25 = i - 3, u21 = i - 2, u24 = i - 1, u20 = i, u22 = i + 1, u23 = i + 2, u26 = i + 3 }
@@ -2079,24 +2141,24 @@ do
     end
 
     local function fireDragon(pos, hit)
-        if not shootFunc then return end
+        if not shootFunc or not envGetUpvalue or not envSetUpvalue then return end
         if getgenv().CapriMarkCombat then getgenv().CapriMarkCombat() end
-        local u20 = debug.getupvalue(shootFunc, idx.u20)
-        local u21 = debug.getupvalue(shootFunc, idx.u21)
-        local u22 = debug.getupvalue(shootFunc, idx.u22)
-        local u23 = debug.getupvalue(shootFunc, idx.u23)
-        local u24 = debug.getupvalue(shootFunc, idx.u24)
-        local u25 = debug.getupvalue(shootFunc, idx.u25)
-        local u26 = debug.getupvalue(shootFunc, idx.u26)
+        local u20 = envGetUpvalue(shootFunc, idx.u20)
+        local u21 = envGetUpvalue(shootFunc, idx.u21)
+        local u22 = envGetUpvalue(shootFunc, idx.u22)
+        local u23 = envGetUpvalue(shootFunc, idx.u23)
+        local u24 = envGetUpvalue(shootFunc, idx.u24)
+        local u25 = envGetUpvalue(shootFunc, idx.u25)
+        local u26 = envGetUpvalue(shootFunc, idx.u26)
         local u79 = u25 * u21
         local u80 = (u24 * u21 + u25 * u20) % u22
         u80 = (u80 * u22 + u79) % u23
         u24 = math.floor(u80 / u22)
         u25 = u80 - u24 * u22
         u26 = u26 + 1
-        debug.setupvalue(shootFunc, idx.u24, u24)
-        debug.setupvalue(shootFunc, idx.u25, u25)
-        debug.setupvalue(shootFunc, idx.u26, u26)
+        envSetUpvalue(shootFunc, idx.u24, u24)
+        envSetUpvalue(shootFunc, idx.u25, u25)
+        envSetUpvalue(shootFunc, idx.u26, u26)
         Validator2:FireServer(math.floor(u80 / u23 * 16777215), u26)
         ShootGunEvent:FireServer(pos, { hit })
     end
@@ -2323,8 +2385,8 @@ do
                                 btn = btn:FindFirstChild("Button") or btn:FindFirstChild("Main") or btn
                                 local det = btn:FindFirstChild("ClickDetector")
                                 local prm = btn:FindFirstChild("ProximityPrompt")
-                                if det and fireclickdetector then fireclickdetector(det)
-                                elseif prm and fireproximityprompt then fireproximityprompt(prm) end
+                                if det and envFireClickDetector then envFireClickDetector(det)
+                                elseif prm and envFireProximityPrompt then envFireProximityPrompt(prm) end
                                 notifyCapri(tr("AutoFleeNotifyTitle"), tr("AutoFleeNotifyDesc"), 2.5)
                             end
                         end
@@ -3167,15 +3229,15 @@ do
     registerTranslatable({ ctrl = camZoomSlider, titleKey = "CameraZoom" })
 
     uiControls.DodgeNoCooldown = Tabs.Misc:Toggle({ Title = tr("DodgeNoCooldown"), Value = _G.DodgeNoCooldown, Callback = Bind("DodgeNoCooldown", function(v)
-        if v and getgc and getupvalues and setupvalue then
+        if v and envGetGC and envGetUpvalues and envSetUpvalue then
             task.spawn(function()
                 while _G.DodgeNoCooldown do
-                    for _, fn in ipairs(getgc()) do
+                    for _, fn in ipairs(envGetGC()) do
                         if typeof(fn) == "function" and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Dodge") then
                             pcall(function()
                                 if getfenv(fn).script == LocalPlayer.Character.Dodge then
-                                    for i, uv in ipairs(getupvalues(fn)) do
-                                        if tostring(uv) == "0.4" then setupvalue(fn, i, 0) end
+                                    for i, uv in ipairs(envGetUpvalues(fn)) do
+                                        if tostring(uv) == "0.4" then envSetUpvalue(fn, i, 0) end
                                     end
                                 end
                             end)
@@ -3242,10 +3304,8 @@ do
     end) })
     registerTranslatable({ ctrl = uiControls.RemoveWater, titleKey = "RemoveWater" })
 
-    local fpsUnlockState = false
     uiControls.UnlockFPS = Tabs.Misc:Toggle({ Title = tr("UnlockFPS"), Value = false, Callback = Bind("UnlockFPS", function(v)
-        fpsUnlockState = v
-        if v and setfpscap then pcall(setfpscap, 999) end
+        if v and envSetFpsCap then pcall(envSetFpsCap, 999) end
     end) })
     registerTranslatable({ ctrl = uiControls.UnlockFPS, titleKey = "UnlockFPS" })
 
@@ -3277,7 +3337,7 @@ do
                 local enemies = Workspace:FindFirstChild("Enemies")
                 if not r or not enemies then return end
                 pcall(function()
-                    if sethiddenproperty then sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge) end
+                    if envSetHiddenProperty then envSetHiddenProperty(LocalPlayer, "SimulationRadius", math.huge) end
                     local feet = r.Position - Vector3.new(0, 17, 0)
                     for _, m in ipairs(enemies:GetChildren()) do
                         local mr = m:FindFirstChild("HumanoidRootPart")
@@ -3398,7 +3458,7 @@ do
     registerTranslatable({ ctrl = hopBtn, titleKey = "ServerHopBtn" })
 
     local jobIdCard = Tabs.Server:Paragraph({ Title = tr("CurrentJobIdTitle"), Desc = tostring(game.JobId), Buttons = {{ Title = tr("CopyBtn"), Callback = function()
-        if setclipboard then pcall(setclipboard, tostring(game.JobId)) end
+        safeCopyClipboard(tostring(game.JobId))
         notifyCapri(tr("JobIdNotifyTitle"), tr("JobIdCopiedDesc"), 2)
     end }} })
     registerTranslatable({ ctrl = jobIdCard, titleKey = "CurrentJobIdTitle" })
@@ -3418,7 +3478,8 @@ end
 -- ==========================================
 do
     local tList = {}
-    for k in pairs(WindUI:GetThemes()) do table.insert(tList, k) end
+    for k in pairs(themes) do table.insert(tList, k) end
+    if #tList == 0 then table.insert(tList, "Dark") end
 
     local keybindCtrl = Tabs.Settings:Keybind({
         Title = tr("ToggleKeyTitle"),
@@ -3465,7 +3526,6 @@ do
     registerTranslatable({ ctrl = reloadCfgBtn, titleKey = "ReloadConfigBtn" })
 end
 
--- Áp dụng ngôn ngữ ngay lần chạy đầu nếu file cấu hình lưu sẵn English
 if normalizeLanguage(_G.CapriLanguage) == "English" then
     applyAllTranslations()
 end
@@ -3474,32 +3534,34 @@ end
 -- TARGET SELECTOR, SILENT AIM HOOK, HITBOX, KILL AURA & ESP DRAW
 -- ==========================================
 local FOVCircle, SilentAimLine, SilentAimDot
-pcall(function()
-    FOVCircle = Drawing.new("Circle")
-    FOVCircle.Visible = false
-    FOVCircle.Radius = getCircleRadius()
-    FOVCircle.Filled = false
-    FOVCircle.Color = Color3.fromRGB(0, 255, 128)
-    FOVCircle.Thickness = 1.5
-    FOVCircle.Transparency = 0.8
-    getgenv().CapriFOVCircle = FOVCircle
+if envDrawingNew then
+    pcall(function()
+        FOVCircle = envDrawingNew("Circle")
+        FOVCircle.Visible = false
+        FOVCircle.Radius = getCircleRadius()
+        FOVCircle.Filled = false
+        FOVCircle.Color = Color3.fromRGB(0, 255, 128)
+        FOVCircle.Thickness = 1.5
+        FOVCircle.Transparency = 0.8
+        getgenv().CapriFOVCircle = FOVCircle
 
-    SilentAimLine = Drawing.new("Line")
-    SilentAimLine.Visible = false
-    SilentAimLine.Color = Color3.fromRGB(255, 70, 70)
-    SilentAimLine.Thickness = 2
-    SilentAimLine.Transparency = 0.95
-    getgenv().CapriSilentAimLine = SilentAimLine
+        SilentAimLine = envDrawingNew("Line")
+        SilentAimLine.Visible = false
+        SilentAimLine.Color = Color3.fromRGB(255, 70, 70)
+        SilentAimLine.Thickness = 2
+        SilentAimLine.Transparency = 0.95
+        getgenv().CapriSilentAimLine = SilentAimLine
 
-    SilentAimDot = Drawing.new("Circle")
-    SilentAimDot.Visible = false
-    SilentAimDot.Radius = 5
-    SilentAimDot.Filled = true
-    SilentAimDot.Color = Color3.fromRGB(255, 70, 70)
-    SilentAimDot.Thickness = 1
-    SilentAimDot.Transparency = 0.95
-    getgenv().CapriSilentAimDot = SilentAimDot
-end)
+        SilentAimDot = envDrawingNew("Circle")
+        SilentAimDot.Visible = false
+        SilentAimDot.Radius = 5
+        SilentAimDot.Filled = true
+        SilentAimDot.Color = Color3.fromRGB(255, 70, 70)
+        SilentAimDot.Thickness = 1
+        SilentAimDot.Transparency = 0.95
+        getgenv().CapriSilentAimDot = SilentAimDot
+    end)
+end
 
 local function getSelectedPlayerTargetPart(myRoot, maxRange)
     local targetName = _G.SelectedAimPlayer or ""
@@ -3586,13 +3648,13 @@ task.spawn(function()
     end
 end)
 
-if typeof(hookmetamethod) == "function" and typeof(getnamecallmethod) == "function" then
+if envHookMetamethod and envGetNamecallMethod then
     pcall(function()
         local old
-        old = hookmetamethod(game, "__namecall", function(self, ...)
-            local method = getnamecallmethod()
+        old = envHookMetamethod(game, "__namecall", function(self, ...)
+            local method = envGetNamecallMethod()
             local args = { ... }
-            if not checkcaller() and (method == "FireServer" or method == "InvokeServer") then
+            if not envCheckCaller() and (method == "FireServer" or method == "InvokeServer") then
                 local target = getgenv().Capri and getgenv().Capri.CurrentTarget
                 if target and (isAnyPlayerAimEnabled() or _G.SilentAim_NPC) then
                     if getgenv().CapriMarkCombat then getgenv().CapriMarkCombat() end
@@ -3754,8 +3816,8 @@ RunService.RenderStepped:Connect(function()
         getgenv().Capri.PlayerTimers = {}
     end
 
-    -- ESP Drawing
-    if _G.ESP then
+    -- ESP Drawing (chỉ chạy khi executor hỗ trợ Drawing)
+    if _G.ESP and envDrawingNew then
         local active = {}
         local scrMid = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
         for _, p in ipairs(Players:GetPlayers()) do
@@ -3766,11 +3828,11 @@ RunService.RenderStepped:Connect(function()
                     local dObj = espDrawings[p]
                     if not dObj then
                         pcall(function()
-                            local box = Drawing.new("Square")
+                            local box = envDrawingNew("Square")
                             box.Color = Color3.fromRGB(0, 255, 128); box.Thickness = 1.5; box.Filled = false
-                            local nameTag = Drawing.new("Text")
+                            local nameTag = envDrawingNew("Text")
                             nameTag.Color = Color3.new(1, 1, 1); nameTag.Size = 14; nameTag.Center = true; nameTag.Outline = true
-                            local line = Drawing.new("Line")
+                            local line = envDrawingNew("Line")
                             line.Color = Color3.fromRGB(0, 255, 128); line.Thickness = 1; line.Transparency = 0.7
                             dObj = { box = box, name = nameTag, line = line }
                             espDrawings[p] = dObj
