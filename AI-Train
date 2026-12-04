@@ -1892,7 +1892,13 @@ do
     getgenv().CapriMarkCombat = markCombatActivity
 end
 
--- Theo dõi sử dụng kỹ năng X của Sword để kích hoạt Super Ultra Hitbox (mở rộng hitbox sau khi dùng X sword)
+-- ==========================================
+-- HỆ THỐNG SWORD X HITBOX (ỔN ĐỊNH CHO CẢ NGƯỜI CHƠI & QUÁI)
+-- ==========================================
+local SWORD_X_DURATION = 4.0
+local SWORD_X_HITBOX_SIZE = 180
+local swordXLockUntil = 0
+
 local function getEquippedSword()
     local char = LocalPlayer.Character
     if not char then return nil end
@@ -1925,24 +1931,109 @@ local function isHoldingSword()
     return getEquippedSword() ~= nil
 end
 
-local function triggerSwordSuperUltraHitbox()
-    getgenv().Capri.SwordXUltraUntil = os.clock() + 3.5
+local function hasSwordEquippedOrInBag()
+    if isHoldingSword() then return true end
+    local char = LocalPlayer.Character
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+
+    local function checkContainer(container)
+        if not container then return false end
+        for _, item in ipairs(container:GetChildren()) do
+            if item:IsA("Tool") then
+                local tip = string.lower(tostring(item.ToolTip or ""))
+                local attrTip = string.lower(tostring(item:GetAttribute("ToolTip") or ""))
+                local nm = string.lower(tostring(item.Name or ""))
+                if tip == "sword" or attrTip == "sword" then
+                    return true
+                end
+                if tip ~= "gun" and tip ~= "blox fruit" and tip ~= "melee" and tip ~= "fighting style" then
+                    if item:FindFirstChild("Blade") or item:FindFirstChild("Handle")
+                        or nm:find("sword", 1, true) or nm:find("katana", 1, true)
+                        or nm:find("blade", 1, true) or nm:find("cutlass", 1, true)
+                        or nm:find("saber", 1, true) then
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    end
+
+    return checkContainer(char) or checkContainer(bp)
+end
+
+local function lockSwordXHitbox()
+    local now = os.clock()
+    swordXLockUntil = math.max(swordXLockUntil, now + SWORD_X_DURATION)
+    getgenv().Capri = getgenv().Capri or {}
+    getgenv().Capri.SwordXUltraUntil = swordXLockUntil
     if getgenv().CapriMarkCombat then
         getgenv().CapriMarkCombat()
     end
 end
 
-UserInputService.InputBegan:Connect(function(input)
-    if input.KeyCode == Enum.KeyCode.X and (_G.AimBuddy or isHoldingSword()) then
-        triggerSwordSuperUltraHitbox()
+local function triggerSwordSuperUltraHitbox()
+    lockSwordXHitbox()
+end
+
+local function isSwordXActive()
+    local now = os.clock()
+    local gUntil = (getgenv().Capri and tonumber(getgenv().Capri.SwordXUltraUntil)) or 0
+    return math.max(swordXLockUntil, gUntil) > now
+end
+
+local function forceExpandTargetHRP(hrp, sizeValue, transparencyValue)
+    if not hrp or not hrp:IsA("BasePart") or not hrp.Parent then return end
+    local targetSize = Vector3.new(sizeValue, sizeValue, sizeValue)
+    if hrp.Size ~= targetSize then
+        hrp.Size = targetSize
+    end
+    hrp.Transparency = transparencyValue
+    hrp.CanCollide = false
+    hrp.Massless = true
+end
+
+UserInputService.InputBegan:Connect(function(input, _gameProcessed)
+    if input.KeyCode == Enum.KeyCode.X then
+        if _G.AimBuddy or _G.HB or _G.SuperHB or hasSwordEquippedOrInBag() then
+            lockSwordXHitbox()
+        end
     end
 end)
 
-UserInputService.TextBoxFocused:Connect(function()
-    -- Không làm gì
+local function hookSkillXButtons(root)
+    if not root then return end
+    for _, obj in ipairs(root:GetDescendants()) do
+        if (obj:IsA("TextButton") or obj:IsA("ImageButton")) and not obj:GetAttribute("CapriSwordXHooked") then
+            local labelText = obj:IsA("TextButton") and tostring(obj.Text or "") or ""
+            local subLbl = obj:FindFirstChildWhichIsA("TextLabel", true)
+            if labelText == "" and subLbl then
+                labelText = tostring(subLbl.Text or "")
+            end
+            local combined = string.lower(tostring(obj.Name or "") .. " " .. labelText)
+            if combined:match("%f[%a]x%f[%A]") or combined:find("skillx", 1, true) or combined:find("sword x", 1, true) then
+                obj:SetAttribute("CapriSwordXHooked", true)
+                obj.MouseButton1Down:Connect(function()
+                    if _G.AimBuddy or hasSwordEquippedOrInBag() then
+                        lockSwordXHitbox()
+                    end
+                end)
+            end
+        end
+    end
+end
+
+task.spawn(function()
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        hookSkillXButtons(pg)
+        pg.DescendantAdded:Connect(function()
+            task.wait(0.1)
+            hookSkillXButtons(pg)
+        end)
+    end
 end)
 
--- Bắt thêm skill X qua animation hoặc tool/remote khi đang cầm kiếm trên mọi executor (kể cả mobile)
 task.spawn(function()
     local lastAnimTrigger = 0
     while task.wait(0.08) do
@@ -1959,7 +2050,7 @@ task.spawn(function()
                         if animName:find("skill", 1, true) or animName:find("x", 1, true) or animName:find("slash", 1, true) or animId:find("sword", 1, true) then
                             if trk.Speed > 0.1 then
                                 lastAnimTrigger = os.clock()
-                                triggerSwordSuperUltraHitbox()
+                                lockSwordXHitbox()
                                 break
                             end
                         end
@@ -2626,6 +2717,7 @@ uiControls.AimBuddy = Tabs.Super:Toggle({
         if v then
             triggerSwordSuperUltraHitbox()
         else
+            swordXLockUntil = 0
             getgenv().Capri.SwordXUltraUntil = 0
         end
     end),
@@ -3682,32 +3774,28 @@ end
 local function applyHitboxes()
     local myChar = LocalPlayer.Character
     local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    local superUltraActive = (getgenv().Capri and getgenv().Capri.SwordXUltraUntil or 0) > os.clock()
-    local ultraSize = tonumber(_G.SuperUltraHBSize) or 180
-    local maxUltraRange = math.max(tonumber(_G.RenderDist) or 600, ultraSize * 2.5)
+    local superUltraActive = isSwordXActive()
+    local ultraSize = math.max(tonumber(_G.SuperUltraHBSize) or SWORD_X_HITBOX_SIZE, 80)
+    local renderDist = tonumber(_G.RenderDist) or 600
+    local maxUltraRange = math.max(renderDist, ultraSize * 3)
 
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local hrp = p.Character:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                local dMe = myRoot and (myRoot.Position - hrp.Position).Magnitude or 999
+            if hrp and hrp:IsA("BasePart") then
+                local dMe = myRoot and (myRoot.Position - hrp.Position).Magnitude or 0
                 if superUltraActive and dMe <= maxUltraRange then
-                    hrp.Size = Vector3.new(ultraSize, ultraSize, ultraSize)
-                    hrp.Transparency = 0.65
-                    hrp.CanCollide = false
-                elseif _G.SuperHB and dMe <= (_G.RenderDist or 600) then
-                    local sz = _G.TruckHBSize or 80
-                    hrp.Size = Vector3.new(sz, sz, sz)
-                    hrp.Transparency = 0.4
-                    hrp.CanCollide = false
-                elseif _G.HB and dMe <= (_G.RenderDist or 600) then
+                    forceExpandTargetHRP(hrp, ultraSize, 0.35)
+                elseif _G.SuperHB and dMe <= renderDist then
+                    forceExpandTargetHRP(hrp, tonumber(_G.TruckHBSize) or 80, 0.4)
+                elseif _G.HB and dMe <= renderDist then
                     local alpha = math.clamp((dMe - 4) / 26, 0, 1)
-                    local sz = (_G.MinHBSize or 4) + ((_G.MaxHBSize or 40) - (_G.MinHBSize or 4)) * alpha
-                    hrp.Size = Vector3.new(sz, sz, sz)
-                    hrp.Transparency = 0.4
-                    hrp.CanCollide = false
+                    local sz = (tonumber(_G.MinHBSize) or 4) + ((tonumber(_G.MaxHBSize) or 40) - (tonumber(_G.MinHBSize) or 4)) * alpha
+                    forceExpandTargetHRP(hrp, sz, 0.4)
                 else
-                    hrp.Size = Vector3.new(2, 2, 1)
+                    if hrp.Size ~= Vector3.new(2, 2, 1) then
+                        hrp.Size = Vector3.new(2, 2, 1)
+                    end
                     hrp.Transparency = 1
                     hrp.CanCollide = false
                 end
@@ -3719,21 +3807,60 @@ local function applyHitboxes()
         for _, m in ipairs(Workspace.Enemies:GetChildren()) do
             local hrp = m:FindFirstChild("HumanoidRootPart")
             local hum = m:FindFirstChildOfClass("Humanoid")
-            if hrp and hum and hum.Health > 0 then
-                local dMe = myRoot and (myRoot.Position - hrp.Position).Magnitude or 999
+            if hrp and hrp:IsA("BasePart") and hum and hum.Health > 0 then
+                local dMe = myRoot and (myRoot.Position - hrp.Position).Magnitude or 0
                 if dMe <= maxUltraRange then
-                    hrp.Size = Vector3.new(ultraSize, ultraSize, ultraSize)
-                    hrp.Transparency = 0.65
-                    hrp.CanCollide = false
+                    forceExpandTargetHRP(hrp, ultraSize, 0.35)
                 end
             end
         end
     end
 end
 
-RunService.Heartbeat:Connect(function()
-    if (getgenv().Capri and getgenv().Capri.SwordXUltraUntil or 0) > os.clock() or _G.SuperHB or _G.HB then
+local function forcePlayerSwordXHitbox()
+    if not isSwordXActive() then return end
+
+    local myChar = LocalPlayer.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local ultraSize = math.max(tonumber(_G.SuperUltraHBSize) or SWORD_X_HITBOX_SIZE, 80)
+    local renderDist = tonumber(_G.RenderDist) or 600
+    local maxUltraRange = math.max(renderDist, ultraSize * 3)
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+            local hum = p.Character:FindFirstChildOfClass("Humanoid")
+            if hrp and hrp:IsA("BasePart") and hum and hum.Health > 0 then
+                local dMe = myRoot and (myRoot.Position - hrp.Position).Magnitude or 0
+                if dMe <= maxUltraRange then
+                    forceExpandTargetHRP(hrp, ultraSize, 0.35)
+                end
+            end
+        end
+    end
+end
+
+pcall(function()
+    RunService:UnbindFromRenderStep("CapriForceSwordXHitbox")
+end)
+RunService:BindToRenderStep("CapriForceSwordXHitbox", Enum.RenderPriority.Camera.Value + 1, function()
+    if isSwordXActive() or _G.SuperHB or _G.HB then
         pcall(applyHitboxes)
+        pcall(forcePlayerSwordXHitbox)
+    end
+end)
+
+RunService.Stepped:Connect(function()
+    if isSwordXActive() or _G.SuperHB or _G.HB then
+        pcall(applyHitboxes)
+        pcall(forcePlayerSwordXHitbox)
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if isSwordXActive() or _G.SuperHB or _G.HB then
+        pcall(applyHitboxes)
+        pcall(forcePlayerSwordXHitbox)
     end
 end)
 
@@ -3813,6 +3940,7 @@ RunService.RenderStepped:Connect(function()
     end
 
     pcall(applyHitboxes)
+    pcall(forcePlayerSwordXHitbox)
 
     if _G.KA then
         if tick() - lastAura >= 2.0 then
