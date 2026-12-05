@@ -1,4 +1,4 @@
---// CAPRI MENU - GREEN + RED MIX THEME, HOME TAB & FULL AIM 360°
+--// CAPRI MENU - GREEN + RED MIX THEME, HOME TAB, AIM 360° IN AIM & PICKER LISTS
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
@@ -442,7 +442,7 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if not getgenv().Capri.LockButtons and draggingZone and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
+    if not getgenv().Capri.LockButtons and draggingZone and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         ZoneDragButton.Position = UDim2.new(0, input.Position.X, 0, input.Position.Y)
     end
 end)
@@ -624,6 +624,139 @@ Container.Position = UDim2.new(0, 0, 0, 34)
 Container.BackgroundTransparency = 1
 Container.ZIndex = 2
 
+-- ==========================================
+-- BẢNG DANH SÁCH CHỌN TRỰC TIẾP (PICKER POPUP)
+-- ==========================================
+local PickerOverlay = Instance.new("Frame", Main)
+PickerOverlay.Name = "PickerPopup"
+PickerOverlay.Size = UDim2.new(1, 0, 1, -36)
+PickerOverlay.Position = UDim2.new(0, 0, 0, 36)
+PickerOverlay.BackgroundColor3 = Color3.fromRGB(12, 10, 14)
+PickerOverlay.BackgroundTransparency = 0.08
+PickerOverlay.Visible = false
+PickerOverlay.ZIndex = 20
+
+local PickerBox = Instance.new("Frame", PickerOverlay)
+PickerBox.Size = UDim2.new(0.82, 0, 0.86, 0)
+PickerBox.AnchorPoint = Vector2.new(0.5, 0.5)
+PickerBox.Position = UDim2.new(0.5, 0, 0.5, 0)
+PickerBox.BackgroundColor3 = Theme.SidebarBg
+PickerBox.ZIndex = 21
+Instance.new("UICorner", PickerBox).CornerRadius = UDim.new(0, 10)
+local pbStroke = Instance.new("UIStroke", PickerBox)
+pbStroke.Color = Color3.new(1, 1, 1)
+pbStroke.Thickness = 1.6
+addGreenRedGradient(pbStroke, 45)
+
+local PickerTitle = Instance.new("TextLabel", PickerBox)
+PickerTitle.Size = UDim2.new(1, -72, 0, 30)
+PickerTitle.Position = UDim2.new(0, 10, 0, 2)
+PickerTitle.BackgroundTransparency = 1
+PickerTitle.Text = "DANH SÁCH CHỌN"
+PickerTitle.TextColor3 = Theme.Green
+PickerTitle.TextXAlignment = Enum.TextXAlignment.Left
+PickerTitle.Font = Enum.Font.GothamBold
+PickerTitle.TextSize = 12
+PickerTitle.ZIndex = 22
+
+local PickerRefreshBtn = Instance.new("TextButton", PickerBox)
+PickerRefreshBtn.Size = UDim2.new(0, 28, 0, 22)
+PickerRefreshBtn.AnchorPoint = Vector2.new(1, 0)
+PickerRefreshBtn.Position = UDim2.new(1, -38, 0, 6)
+PickerRefreshBtn.BackgroundColor3 = Theme.GreenSoft
+PickerRefreshBtn.Text = "↻"
+PickerRefreshBtn.TextColor3 = Theme.Green
+PickerRefreshBtn.Font = Enum.Font.GothamBold
+PickerRefreshBtn.TextSize = 13
+PickerRefreshBtn.ZIndex = 22
+Instance.new("UICorner", PickerRefreshBtn).CornerRadius = UDim.new(0, 6)
+
+local PickerCloseBtn = Instance.new("TextButton", PickerBox)
+PickerCloseBtn.Size = UDim2.new(0, 26, 0, 22)
+PickerCloseBtn.AnchorPoint = Vector2.new(1, 0)
+PickerCloseBtn.Position = UDim2.new(1, -8, 0, 6)
+PickerCloseBtn.BackgroundColor3 = Theme.RedSoft
+PickerCloseBtn.Text = "×"
+PickerCloseBtn.TextColor3 = Theme.Red
+PickerCloseBtn.Font = Enum.Font.GothamBold
+PickerCloseBtn.TextSize = 14
+PickerCloseBtn.ZIndex = 22
+Instance.new("UICorner", PickerCloseBtn).CornerRadius = UDim.new(0, 6)
+
+local PickerScroll = Instance.new("ScrollingFrame", PickerBox)
+PickerScroll.Size = UDim2.new(1, -16, 1, -40)
+PickerScroll.Position = UDim2.new(0, 8, 0, 34)
+PickerScroll.BackgroundTransparency = 1
+PickerScroll.ScrollBarThickness = 3
+PickerScroll.ScrollBarImageColor3 = Theme.Red
+PickerScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+PickerScroll.ZIndex = 22
+
+local PickerLayout = Instance.new("UIListLayout", PickerScroll)
+PickerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+PickerLayout.Padding = UDim.new(0, 5)
+PickerLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    PickerScroll.CanvasSize = UDim2.new(0, 0, 0, PickerLayout.AbsoluteContentSize.Y + 10)
+end)
+
+local activePickerRefresh = nil
+local function openPickerPopup(titleText, getOptionsFn, getCurrentFn, onSelectFn)
+    PickerTitle.Text = titleText
+    for _, child in ipairs(PickerScroll:GetChildren()) do
+        if child:IsA("GuiObject") then child:Destroy() end
+    end
+    local opts = getOptionsFn and getOptionsFn() or {}
+    local curVal = getCurrentFn and tostring(getCurrentFn()) or ""
+
+    if #opts == 0 then
+        local emptyLbl = Instance.new("TextLabel", PickerScroll)
+        emptyLbl.Size = UDim2.new(1, 0, 0, 34)
+        emptyLbl.BackgroundColor3 = Theme.CardBg
+        emptyLbl.Text = "Không có lựa chọn nào khả dụng"
+        emptyLbl.TextColor3 = Theme.TextSecondary
+        emptyLbl.Font = Enum.Font.GothamSemibold
+        emptyLbl.TextSize = 11
+        emptyLbl.ZIndex = 23
+        Instance.new("UICorner", emptyLbl).CornerRadius = UDim.new(0, 7)
+    else
+        for _, opt in ipairs(opts) do
+            local optStr = tostring(opt)
+            local isSelected = (optStr == curVal)
+            local itemBtn = Instance.new("TextButton", PickerScroll)
+            itemBtn.Size = UDim2.new(1, 0, 0, 30)
+            itemBtn.BackgroundColor3 = isSelected and Theme.GreenSoft or Theme.CardBg
+            itemBtn.Text = (isSelected and "✓  " or "    ") .. optStr
+            itemBtn.TextColor3 = isSelected and Theme.Green or Theme.TextPrimary
+            itemBtn.TextXAlignment = Enum.TextXAlignment.Left
+            itemBtn.Font = isSelected and Enum.Font.GothamBold or Enum.Font.GothamSemibold
+            itemBtn.TextSize = 11
+            itemBtn.ZIndex = 23
+            Instance.new("UICorner", itemBtn).CornerRadius = UDim.new(0, 7)
+            local iStroke = Instance.new("UIStroke", itemBtn)
+            iStroke.Color = isSelected and Theme.Green or Theme.Red
+            iStroke.Thickness = 1
+            iStroke.Transparency = isSelected and 0.2 or 0.6
+
+            itemBtn.MouseButton1Click:Connect(function()
+                if onSelectFn then onSelectFn(opt) end
+                PickerOverlay.Visible = false
+            end)
+        end
+    end
+
+    activePickerRefresh = function()
+        openPickerPopup(titleText, getOptionsFn, getCurrentFn, onSelectFn)
+    end
+    PickerOverlay.Visible = true
+end
+
+PickerRefreshBtn.MouseButton1Click:Connect(function()
+    if activePickerRefresh then activePickerRefresh() end
+end)
+PickerCloseBtn.MouseButton1Click:Connect(function()
+    PickerOverlay.Visible = false
+end)
+
 -- Nút kéo giãn kích thước khung
 local ResizeButton = Instance.new("TextButton", Main)
 ResizeButton.Size = UDim2.new(0, 20, 0, 20)
@@ -634,7 +767,7 @@ ResizeButton.Text = "↗"
 ResizeButton.TextColor3 = Theme.TextPrimary
 ResizeButton.Font = Enum.Font.GothamBold
 ResizeButton.TextSize = 11
-ResizeButton.ZIndex = 5
+ResizeButton.ZIndex = 25
 Instance.new("UICorner", ResizeButton).CornerRadius = UDim.new(0, 5)
 
 local resizing = false
@@ -714,6 +847,7 @@ local function createTabMenu(tabName)
     TabButtons[tabName] = tabBtn
 
     tabBtn.MouseButton1Click:Connect(function()
+        PickerOverlay.Visible = false
         ActiveTabName = tabName
         CurrentTabLabel.Text = "• " .. tabName
         for name, p in pairs(Pages) do
@@ -859,7 +993,7 @@ local function addActionBtn(parentPage, name, callback, badgeText, badgeBg, badg
     st.Thickness = 1
 
     local lbl = Instance.new("TextLabel", b)
-    lbl.Size = UDim2.new(1, -86, 1, 0)
+    lbl.Size = UDim2.new(1, -96, 1, 0)
     lbl.Position = UDim2.new(0, 11, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = name
@@ -870,7 +1004,7 @@ local function addActionBtn(parentPage, name, callback, badgeText, badgeBg, badg
     lbl.ZIndex = 3
 
     local badge = Instance.new("TextLabel", b)
-    badge.Size = UDim2.new(0, 68, 0, 20)
+    badge.Size = UDim2.new(0, 78, 0, 20)
     badge.AnchorPoint = Vector2.new(1, 0.5)
     badge.Position = UDim2.new(1, -8, 0.5, 0)
     badge.BackgroundColor3 = badgeBg or Theme.RedSoft
@@ -991,21 +1125,22 @@ local function addSlider(parentPage, titleText, key, minVal, maxVal, step, isFlo
     end)
 end
 
-local function addCycler(parentPage, prefix, key, options, onChanged)
-    local _, _, badge = addActionBtn(parentPage, prefix, function(_, bg)
-        local idx = 1
-        for i, opt in ipairs(options) do
-            if tostring(opt) == tostring(getgenv().Capri[key]) then
-                idx = (i % #options) + 1
-                break
+local function addPickerRow(parentPage, titleText, key, getOptionsFn, onChanged)
+    local initText = (getgenv().Capri[key] ~= nil and tostring(getgenv().Capri[key]) ~= "") and tostring(getgenv().Capri[key]) or "Danh sách"
+    local _, _, badge = addActionBtn(parentPage, titleText, function(_, bg)
+        openPickerPopup(
+            titleText,
+            getOptionsFn,
+            function() return getgenv().Capri[key] end,
+            function(picked)
+                getgenv().Capri[key] = picked
+                bg.Text = tostring(picked)
+                if onChanged then onChanged(picked) end
             end
-        end
-        local nextVal = options[idx]
-        getgenv().Capri[key] = nextVal
-        bg.Text = tostring(nextVal)
-        if onChanged then onChanged(nextVal) end
-    end, tostring(getgenv().Capri[key]), Theme.GreenSoft, Theme.Green)
-    badge.Size = UDim2.new(0, 88, 0, 20)
+        )
+    end, initText, Theme.GreenSoft, Theme.Green)
+    badge.Size = UDim2.new(0, 96, 0, 20)
+    return badge
 end
 
 local function runCommF(...)
@@ -1029,8 +1164,17 @@ updateRangeMode = function(selectedMode)
     ZoneDragButton.Visible = C.ShowZone and not C.Aim360
 end
 
+local function getOtherPlayerNames()
+    local t = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(t, p.Name) end
+    end
+    table.sort(t)
+    return t
+end
+
 -- ==========================================
--- 0. TAB HOME (MỚI BỔ SUNG)
+-- 0. TAB HOME
 -- ==========================================
 addSection(homePage, "Thông tin người chơi", Theme.Green)
 
@@ -1079,10 +1223,7 @@ statusLbl.Font = Enum.Font.GothamSemibold
 statusLbl.TextSize = 10
 statusLbl.ZIndex = 3
 
-addSection(homePage, "Điều khiển nhanh & Aim 360°", Theme.Red)
-addBtn(homePage, "Aim 360°", "Aim360", function(v)
-    if v then updateRangeMode("360") end
-end)
+addSection(homePage, "Điều khiển nhanh", Theme.Red)
 addBtn(homePage, "Text Overlay (ESP / Zone)", "TextOverlayEnabled")
 addBtn(homePage, "Âm thanh game (Sound)", "SoundEnabled", function()
     applyGameAudio()
@@ -1090,7 +1231,9 @@ end)
 addSlider(homePage, "Âm lượng (Volume %)", "MasterVolume", 0, 100, 1, false, function()
     applyGameAudio()
 end)
-addCycler(homePage, "Ngôn ngữ (Language)", "Language", { "VI", "EN" })
+addPickerRow(homePage, "Ngôn ngữ (Language)", "Language", function()
+    return { "VI", "EN" }
+end)
 
 addSection(homePage, "Lưu & Khôi phục", Theme.Green)
 addActionBtn(homePage, "Lưu cài đặt Home & Menu", function(_, bg)
@@ -1141,7 +1284,9 @@ addBtn(pvpPage, "V4 Button (Y)", "V4_Active", function(v) V4Btn.Visible = v end)
 -- 2. TAB COMBAT
 -- ==========================================
 addSection(combatPage, "Tấn công nhanh", Theme.Green)
-addCycler(combatPage, "Fast Attack Mode", "FastAttackMode", { "Mode 1", "Mode 2" })
+addPickerRow(combatPage, "Fast Attack Mode", "FastAttackMode", function()
+    return { "Mode 1", "Mode 2" }
+end)
 addBtn(combatPage, "Fast Attack Mobs", "FastAttackMobs")
 addBtn(combatPage, "Fast Attack Player", "FastAttackPlayer")
 addBtn(combatPage, "Fruit M1", "FruitM1")
@@ -1156,43 +1301,18 @@ addBtn(combatPage, "Auto Flee (Chạy khi yếu)", "AutoFlee")
 addSlider(combatPage, "Ngưỡng máu Flee (%)", "AutoFleeHP", 1, 100, 1, false)
 
 -- ==========================================
--- 3. TAB AIM & ESP
+-- 3. TAB AIM & ESP (AIM 360° ĐẶT DUY NHẤT Ở MỤC AIM)
 -- ==========================================
-local function getOtherPlayerNames()
-    local t = {}
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer then table.insert(t, p.Name) end
-    end
-    table.sort(t)
-    return t
-end
-
-addSection(aimEspPage, "Aim 360° & Bộ lọc mục tiêu", Theme.Green)
+addSection(aimEspPage, "Aim", Theme.Green)
 addBtn(aimEspPage, "Aim 360°", "Aim360", function(v)
     if v then updateRangeMode("360") end
 end)
 
-local _, _, targetBadge = addActionBtn(aimEspPage, "Mục tiêu chỉ định", function(_, bg)
-    local list = getOtherPlayerNames()
-    if #list == 0 then
-        getgenv().Capri.SelectedAimPlayer = ""
-        bg.Text = "Trống"
-        return
-    end
-    local idx = 1
-    for i, name in ipairs(list) do
-        if name == getgenv().Capri.SelectedAimPlayer then
-            idx = (i % #list) + 1
-            break
-        end
-    end
-    getgenv().Capri.SelectedAimPlayer = list[idx]
-    bg.Text = list[idx]
-end, getgenv().Capri.SelectedAimPlayer ~= "" and getgenv().Capri.SelectedAimPlayer or "Trống")
-targetBadge.Size = UDim2.new(0, 96, 0, 20)
-
+addPickerRow(aimEspPage, "Chọn Player", "SelectedAimPlayer", getOtherPlayerNames)
 addBtn(aimEspPage, "Aim Selected Player", "AimSelectedPlayer_Active")
-addCycler(aimEspPage, "Aim Mode", "AimMode", { "Gần nhất", "Tự aim" })
+addPickerRow(aimEspPage, "Aim Mode", "AimMode", function()
+    return { "Gần nhất", "Tự aim" }
+end)
 addBtn(aimEspPage, "Bỏ qua tắt PVP", "IgnorePvPOff")
 addBtn(aimEspPage, "Bỏ qua cùng phe", "IgnoreSameTeam")
 addBtn(aimEspPage, "Bỏ qua vùng an toàn", "IgnoreSafeZone")
@@ -1353,7 +1473,9 @@ Players.PlayerRemoving:Connect(function(p) removeRJR(p); rjrCache[p] = nil end)
 
 addSection(aimEspPage, "Hiển thị ESP (RJR)", Theme.Red)
 addBtn(aimEspPage, "Bật RJR ESP", "RJR_ESPEnabled", setRJRESP)
-addCycler(aimEspPage, "Kiểu hiển thị", "RJR_ESP_Layout", { "Cổ điển", "Kiểu thanh máu" })
+addPickerRow(aimEspPage, "Kiểu hiển thị", "RJR_ESP_Layout", function()
+    return { "Cổ điển", "Kiểu thanh máu" }
+end)
 addBtn(aimEspPage, "Hiện Tên & Phe", "RJR_ESP_Name")
 addBtn(aimEspPage, "Hiện Level", "RJR_ESP_Level")
 addBtn(aimEspPage, "Hiện Trái Ác Quỷ", "RJR_ESP_Fruit")
@@ -1504,24 +1626,7 @@ local function startChase(mode)
 end
 
 addSection(tpPage, "Dịch chuyển theo người chơi", Theme.Green)
-local _, _, tpBadge = addActionBtn(tpPage, "Người chơi đích", function(_, bg)
-    local list = getOtherPlayerNames()
-    if #list == 0 then
-        getgenv().Capri.SelectPly = ""
-        bg.Text = "Trống"
-        return
-    end
-    local idx = 1
-    for i, name in ipairs(list) do
-        if name == getgenv().Capri.SelectPly then
-            idx = (i % #list) + 1
-            break
-        end
-    end
-    getgenv().Capri.SelectPly = list[idx]
-    bg.Text = list[idx]
-end, getgenv().Capri.SelectPly ~= "" and getgenv().Capri.SelectPly or "Trống")
-tpBadge.Size = UDim2.new(0, 96, 0, 20)
+addPickerRow(tpPage, "Chọn Player", "SelectPly", getOtherPlayerNames)
 
 addBtn(tpPage, "Tween To Player", "TeleportPly", function(v)
     if tpConn then tpConn:Disconnect(); tpConn = nil end
@@ -1769,19 +1874,22 @@ addActionBtn(miscPage, "Unlock FPS (999)", function()
 end, "MỞ", Theme.GreenSoft, Theme.Green)
 
 -- ==========================================
--- 7. TAB MÁY CHỦ
+-- 7. TAB MÁY CHỦ (HOP SERVER HIỆN DANH SÁCH CHỌN)
 -- ==========================================
-addSection(serverPage, "Điều hướng Server", Theme.Green)
-addActionBtn(serverPage, "Rejoin Server hiện tại", function()
-    pcall(function() ReplicatedStorage:WaitForChild("__ServerBrowser"):InvokeServer("teleport", game.JobId) end)
-end, "VÀO LẠI", Theme.GreenSoft, Theme.Green)
-addCycler(serverPage, "Khu vực (Region)", "ServerRegion", { "Singapore", "Oregon", "Florida", "Texas", "California", "Hong Kong", "Đức", "Brazil" })
-addCycler(serverPage, "Số người chơi", "HopPlayerRange", { "1-12", "3-12", "5-12", "7-12", "9-12" }, function(lbl)
+addSection(serverPage, "Hop Server", Theme.Green)
+addPickerRow(serverPage, "Khu vực (Region)", "ServerRegion", function()
+    return { "Singapore", "Oregon", "Florida", "Texas", "California", "Hong Kong", "Đức", "Brazil" }
+end)
+addPickerRow(serverPage, "Số người chơi", "HopPlayerRange", function()
+    return { "1-12", "3-12", "5-12", "7-12", "9-12" }
+end, function(lbl)
     local a, b = tostring(lbl):match("(%d+)%-(%d+)")
     getgenv().Capri.HopMinPlayers = tonumber(a) or 1
     getgenv().Capri.HopMaxPlayers = tonumber(b) or 12
 end)
-addCycler(serverPage, "Mức Bounty", "HopBountyRange", { "Trên 3M", "Trên 5M", "Trên 10M", "Trên 15M", "Trên 25M" }, function(lbl)
+addPickerRow(serverPage, "Mức Bounty", "HopBountyRange", function()
+    return { "Trên 3M", "Trên 5M", "Trên 10M", "Trên 15M", "Trên 25M" }
+end, function(lbl)
     local numStr = tostring(lbl):match("([%d%.]+)")
     getgenv().Capri.HopMinBounty = (tonumber(numStr) or 3) * 1000000 + 1
 end)
@@ -1822,6 +1930,9 @@ addActionBtn(serverPage, "Tìm & Đổi Server (Server Hop)", function(_, bg)
         bg.Text = "HOP"
     end)
 end, "HOP")
+addActionBtn(serverPage, "Rejoin Server hiện tại", function()
+    pcall(function() ReplicatedStorage:WaitForChild("__ServerBrowser"):InvokeServer("teleport", game.JobId) end)
+end, "VÀO LẠI", Theme.GreenSoft, Theme.Green)
 addActionBtn(serverPage, "Sao chép JobId", function(_, bg)
     if setclipboard then pcall(setclipboard, tostring(game.JobId)) end
     bg.Text = "ĐÃ COPY"
@@ -1836,9 +1947,6 @@ addBtn(superBaKhiPage, "Kill Aura", "KA")
 addBtn(superBaKhiPage, "Hitbox Xe Tải (Size 80)", "SuperHB")
 addBtn(superBaKhiPage, "Aim NPC", "SilentAim_NPC")
 addBtn(superBaKhiPage, "Fast Attack", "FastAttack")
-addBtn(superBaKhiPage, "Aim 360°", "Aim360", function(v)
-    if v then updateRangeMode("360") end
-end)
 
 -- Boat Noclip
 do
