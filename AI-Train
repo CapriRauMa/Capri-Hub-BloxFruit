@@ -1,4 +1,4 @@
---// CAPRI MENU - MODERN CLASSIC EDITION + FULL SHOP TAB
+--// CAPRI MENU - GREEN + RED MIX THEME, HOME TAB & FULL AIM 360°
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
@@ -50,9 +50,15 @@ if getgenv().CapriRJRESPObjs then
     getgenv().CapriRJRESPObjs = {}
 end
 
-local FileName = "CapriMenuSettings_ModernClassic.json"
+local FileName = "CapriMenuSettings_GreenRed360.json"
 
 getgenv().Capri = {
+    -- Home & Giao diện
+    Language = "VI",
+    SoundEnabled = true,
+    MasterVolume = 100,
+    TextOverlayEnabled = true,
+
     -- PVP & Nút nổi
     KA = false,
     ESP = false,
@@ -171,20 +177,41 @@ getgenv().Capri = {
     PlayerTimers = {},
 }
 
--- Bảng màu chủ đạo hiện đại (Dark + Neon Mint Green)
+-- Bảng màu Xanh lá mix Đỏ chủ đạo
 local Theme = {
-    BgDark = Color3.fromRGB(15, 17, 22),
-    SidebarBg = Color3.fromRGB(20, 23, 30),
-    CardBg = Color3.fromRGB(26, 30, 39),
-    CardHover = Color3.fromRGB(33, 38, 49),
-    HeaderBg = Color3.fromRGB(18, 21, 28),
-    Accent = Color3.fromRGB(0, 255, 128),
-    AccentDark = Color3.fromRGB(0, 175, 90),
-    TextPrimary = Color3.fromRGB(242, 245, 250),
-    TextSecondary = Color3.fromRGB(155, 165, 180),
-    OffPill = Color3.fromRGB(52, 58, 72),
-    Stroke = Color3.fromRGB(45, 52, 66),
+    BgDark = Color3.fromRGB(16, 14, 18),
+    SidebarBg = Color3.fromRGB(23, 17, 22),
+    CardBg = Color3.fromRGB(30, 22, 28),
+    CardHover = Color3.fromRGB(39, 28, 36),
+    HeaderBg = Color3.fromRGB(20, 15, 21),
+    Green = Color3.fromRGB(0, 255, 128),
+    Red = Color3.fromRGB(255, 55, 85),
+    RedSoft = Color3.fromRGB(82, 22, 34),
+    GreenSoft = Color3.fromRGB(18, 66, 42),
+    TextPrimary = Color3.fromRGB(246, 245, 248),
+    TextSecondary = Color3.fromRGB(172, 158, 168),
+    OffPill = Color3.fromRGB(64, 44, 52),
+    Stroke = Color3.fromRGB(72, 42, 52),
 }
+
+local function addGreenRedGradient(inst, rotation)
+    local g = Instance.new("UIGradient", inst)
+    g.Rotation = rotation or 45
+    g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Theme.Green),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(145, 215, 110)),
+        ColorSequenceKeypoint.new(1, Theme.Red),
+    })
+    return g
+end
+
+local function applyGameAudio()
+    pcall(function()
+        local gs = UserSettings():GetService("UserGameSettings")
+        local vol = getgenv().Capri.SoundEnabled and (tonumber(getgenv().Capri.MasterVolume) or 100) / 100 or 0
+        gs.MasterVolume = math.clamp(vol, 0, 1)
+    end)
+end
 
 local GUI = Instance.new("ScreenGui")
 GUI.Name = "CapriMenuGui"
@@ -197,12 +224,12 @@ end
 -- ==========================================
 -- CÁC NÚT NỔI TRÊN MÀN HÌNH (FLOATING BUTTONS)
 -- ==========================================
-local function makeFloatingBtn(name, text, textColor, textSize)
+local function makeFloatingBtn(name, text, textColor, textSize, ringColor)
     local btn = Instance.new("TextButton", GUI)
     btn.Name = name
     btn.Size = UDim2.new(0, 46, 0, 46)
-    btn.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
-    btn.BackgroundTransparency = 0.25
+    btn.BackgroundColor3 = Theme.CardBg
+    btn.BackgroundTransparency = 0.2
     btn.Text = text
     btn.TextColor3 = textColor or Theme.TextPrimary
     btn.Visible = false
@@ -210,29 +237,32 @@ local function makeFloatingBtn(name, text, textColor, textSize)
     btn.TextSize = textSize or 11
     Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
     local st = Instance.new("UIStroke", btn)
-    st.Color = Theme.Accent
-    st.Thickness = 1.3
-    st.Transparency = 0.45
+    st.Color = ringColor or Theme.Green
+    st.Thickness = 1.6
+    st.Transparency = 0.25
     return btn
 end
 
-local CamBtn = makeFloatingBtn("CapriCamBtn", "LOCK", Theme.TextPrimary, 10)
-local AimBtn = makeFloatingBtn("CapriAimBtn", "AIM", Theme.TextPrimary, 10)
-local JumpBtn = makeFloatingBtn("CapriJumpBtn", "JUMP", Theme.TextPrimary, 10)
-local V4Btn = makeFloatingBtn("CapriV4Btn", "Y", Theme.Accent, 16)
-local DashBtn = makeFloatingBtn("CapriDashBtn", "DASH", Color3.fromRGB(0, 210, 255), 10)
+local CamBtn = makeFloatingBtn("CapriCamBtn", "LOCK", Theme.Red, 10, Theme.Red)
+local AimBtn = makeFloatingBtn("CapriAimBtn", "AIM", Theme.Green, 10, Theme.Green)
+local JumpBtn = makeFloatingBtn("CapriJumpBtn", "JUMP", Theme.TextPrimary, 10, Theme.Green)
+local V4Btn = makeFloatingBtn("CapriV4Btn", "Y", Theme.Green, 16, Theme.Red)
+local DashBtn = makeFloatingBtn("CapriDashBtn", "DASH", Theme.Red, 10, Theme.Green)
 
 local ZoneDragButton = Instance.new("TextButton", GUI)
 ZoneDragButton.Size = UDim2.new(0, 36, 0, 36)
 ZoneDragButton.AnchorPoint = Vector2.new(0.5, 0.5)
-ZoneDragButton.BackgroundColor3 = Theme.Accent
-ZoneDragButton.BackgroundTransparency = 0.55
+ZoneDragButton.BackgroundColor3 = Theme.Green
+ZoneDragButton.BackgroundTransparency = 0.5
 ZoneDragButton.Text = "ZONE"
 ZoneDragButton.TextColor3 = Theme.BgDark
 ZoneDragButton.Font = Enum.Font.GothamBold
 ZoneDragButton.TextSize = 10
 ZoneDragButton.Visible = false
 Instance.new("UICorner", ZoneDragButton).CornerRadius = UDim.new(1, 0)
+local zStroke = Instance.new("UIStroke", ZoneDragButton)
+zStroke.Color = Theme.Red
+zStroke.Thickness = 1.4
 
 local function applyDefaultPos()
     local C = getgenv().Capri
@@ -266,6 +296,7 @@ local function LoadSettings()
     end)
 end
 LoadSettings()
+applyGameAudio()
 
 local function SaveSettings()
     pcall(function()
@@ -288,20 +319,22 @@ local function SaveSettings()
     end)
 end
 
--- Nút mở menu hình tròn đặc trưng Capri đời đầu
+-- Icon mở menu tròn xanh lá mix đỏ
 local Toggle = Instance.new("ImageButton", GUI)
-Toggle.Size = UDim2.new(0, 50, 0, 50)
+Toggle.Name = "CapriToggleIcon"
+Toggle.Size = UDim2.new(0, 52, 0, 52)
 Toggle.Position = UDim2.new(0.02, 0, 0.12, 0)
 Toggle.BackgroundColor3 = Theme.BgDark
-Toggle.BackgroundTransparency = 0.15
+Toggle.BackgroundTransparency = 0.12
 Toggle.Image = "rbxassetid://2075786475"
 Toggle.Draggable = true
 Toggle.Active = true
 Instance.new("UICorner", Toggle).CornerRadius = UDim.new(1, 0)
 
 local ToggleStroke = Instance.new("UIStroke", Toggle)
-ToggleStroke.Color = Theme.Accent
-ToggleStroke.Thickness = 2
+ToggleStroke.Color = Color3.new(1, 1, 1)
+ToggleStroke.Thickness = 2.4
+addGreenRedGradient(ToggleStroke, 135)
 
 -- Logic nút nổi V4, Super Dash, Jump
 V4Btn.MouseButton1Click:Connect(function()
@@ -310,11 +343,11 @@ V4Btn.MouseButton1Click:Connect(function()
         task.wait(0.05)
         VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Y, false, game)
     end)
-    V4Btn.BackgroundColor3 = Theme.Accent
+    V4Btn.BackgroundColor3 = Theme.Green
     V4Btn.TextColor3 = Theme.BgDark
     task.delay(0.15, function()
-        V4Btn.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
-        V4Btn.TextColor3 = Theme.Accent
+        V4Btn.BackgroundColor3 = Theme.CardBg
+        V4Btn.TextColor3 = Theme.Green
     end)
 end)
 
@@ -325,8 +358,8 @@ local function doSuperDash()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
     isDashing = true
-    DashBtn.BackgroundColor3 = Color3.fromRGB(0, 210, 255)
-    DashBtn.TextColor3 = Theme.BgDark
+    DashBtn.BackgroundColor3 = Theme.Red
+    DashBtn.TextColor3 = Theme.TextPrimary
     local camLook = Camera.CFrame.LookVector
     local flatDir = Vector3.new(camLook.X, 0, camLook.Z)
     flatDir = flatDir.Magnitude > 0.01 and flatDir.Unit or root.CFrame.LookVector
@@ -339,8 +372,8 @@ local function doSuperDash()
             task.wait(0.015)
         end
         isDashing = false
-        DashBtn.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
-        DashBtn.TextColor3 = Color3.fromRGB(0, 210, 255)
+        DashBtn.BackgroundColor3 = Theme.CardBg
+        DashBtn.TextColor3 = Theme.Red
     end)
 end
 DashBtn.MouseButton1Click:Connect(doSuperDash)
@@ -376,14 +409,14 @@ local FOVCircle = Drawing.new("Circle")
 FOVCircle.Visible = false
 FOVCircle.Radius = getgenv().Capri.FOV
 FOVCircle.Filled = false
-FOVCircle.Color = Theme.Accent
-FOVCircle.Thickness = 1.5
-FOVCircle.Transparency = 0.8
+FOVCircle.Color = Theme.Green
+FOVCircle.Thickness = 1.6
+FOVCircle.Transparency = 0.85
 getgenv().CapriFOVCircle = FOVCircle
 
 local SilentLine = Drawing.new("Line")
 SilentLine.Visible = false
-SilentLine.Color = Color3.fromRGB(255, 70, 70)
+SilentLine.Color = Theme.Red
 SilentLine.Thickness = 2
 SilentLine.Transparency = 0.95
 getgenv().CapriSilentLine = SilentLine
@@ -392,7 +425,7 @@ local SilentDot = Drawing.new("Circle")
 SilentDot.Visible = false
 SilentDot.Radius = 5
 SilentDot.Filled = true
-SilentDot.Color = Color3.fromRGB(255, 70, 70)
+SilentDot.Color = Theme.Red
 SilentDot.Thickness = 1
 SilentDot.Transparency = 0.95
 getgenv().CapriSilentDot = SilentDot
@@ -409,16 +442,16 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if not getgenv().Capri.LockButtons and draggingZone and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+    if not getgenv().Capri.LockButtons and draggingZone and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
         ZoneDragButton.Position = UDim2.new(0, input.Position.X, 0, input.Position.Y)
     end
 end)
 
 -- ==========================================
--- KHUNG CHÍNH CAPRI MENU - MODERN CLASSIC
+-- KHUNG CHÍNH CAPRI MENU (XANH LÁ MIX ĐỎ)
 -- ==========================================
 local Main = Instance.new("Frame", GUI)
-Main.Size = UDim2.new(0, 490, 0, 290)
+Main.Size = UDim2.new(0, 500, 0, 300)
 Main.Position = UDim2.new(0.14, 0, 0.18, 0)
 Main.BackgroundColor3 = Theme.BgDark
 Main.Visible = false
@@ -428,50 +461,53 @@ Main.ClipsDescendants = true
 Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
 
 local MainStroke = Instance.new("UIStroke", Main)
-MainStroke.Color = Theme.Accent
-MainStroke.Thickness = 1.6
-MainStroke.Transparency = 0.25
+MainStroke.Color = Color3.new(1, 1, 1)
+MainStroke.Thickness = 2
+MainStroke.Transparency = 0.1
+addGreenRedGradient(MainStroke, 45)
 
 local BGImage = Instance.new("ImageLabel", Main)
 BGImage.Size = UDim2.new(1, 0, 1, 0)
 BGImage.BackgroundTransparency = 1
 BGImage.Image = "rbxassetid://2075594493"
-BGImage.ImageTransparency = 0.82
+BGImage.ImageTransparency = 0.84
 BGImage.ScaleType = Enum.ScaleType.Crop
 BGImage.ZIndex = 0
 Instance.new("UICorner", BGImage).CornerRadius = UDim.new(0, 12)
 
--- Thanh Header trên cùng
+-- Thanh Header
 local Header = Instance.new("Frame", Main)
 Header.Size = UDim2.new(1, 0, 0, 36)
 Header.BackgroundColor3 = Theme.HeaderBg
-Header.BackgroundTransparency = 0.15
+Header.BackgroundTransparency = 0.12
 Header.ZIndex = 2
 
 local HeaderLine = Instance.new("Frame", Header)
-HeaderLine.Size = UDim2.new(1, 0, 0, 1)
-HeaderLine.Position = UDim2.new(0, 0, 1, -1)
-HeaderLine.BackgroundColor3 = Theme.Stroke
+HeaderLine.Size = UDim2.new(1, 0, 0, 2)
+HeaderLine.Position = UDim2.new(0, 0, 1, -2)
+HeaderLine.BackgroundColor3 = Color3.new(1, 1, 1)
 HeaderLine.BorderSizePixel = 0
 HeaderLine.ZIndex = 3
+addGreenRedGradient(HeaderLine, 0)
 
 local BrandTitle = Instance.new("TextLabel", Header)
-BrandTitle.Size = UDim2.new(0, 128, 1, 0)
+BrandTitle.Size = UDim2.new(0, 126, 1, 0)
 BrandTitle.Position = UDim2.new(0, 12, 0, 0)
 BrandTitle.BackgroundTransparency = 1
 BrandTitle.Text = "CAPRI MENU"
-BrandTitle.TextColor3 = Theme.Accent
+BrandTitle.TextColor3 = Color3.new(1, 1, 1)
 BrandTitle.TextXAlignment = Enum.TextXAlignment.Left
 BrandTitle.Font = Enum.Font.GothamBold
 BrandTitle.TextSize = 14
 BrandTitle.ZIndex = 3
+addGreenRedGradient(BrandTitle, 0)
 
 local CurrentTabLabel = Instance.new("TextLabel", Header)
-CurrentTabLabel.Size = UDim2.new(0, 160, 1, 0)
+CurrentTabLabel.Size = UDim2.new(0, 180, 1, 0)
 CurrentTabLabel.Position = UDim2.new(0, 136, 0, 0)
 CurrentTabLabel.BackgroundTransparency = 1
-CurrentTabLabel.Text = "• PVP"
-CurrentTabLabel.TextColor3 = Theme.TextSecondary
+CurrentTabLabel.Text = "• Home"
+CurrentTabLabel.TextColor3 = Theme.Green
 CurrentTabLabel.TextXAlignment = Enum.TextXAlignment.Left
 CurrentTabLabel.Font = Enum.Font.GothamSemibold
 CurrentTabLabel.TextSize = 12
@@ -481,9 +517,9 @@ local CloseBtn = Instance.new("TextButton", Header)
 CloseBtn.Size = UDim2.new(0, 26, 0, 24)
 CloseBtn.AnchorPoint = Vector2.new(1, 0.5)
 CloseBtn.Position = UDim2.new(1, -8, 0.5, 0)
-CloseBtn.BackgroundColor3 = Theme.CardBg
+CloseBtn.BackgroundColor3 = Theme.RedSoft
 CloseBtn.Text = "×"
-CloseBtn.TextColor3 = Theme.TextSecondary
+CloseBtn.TextColor3 = Theme.Red
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 16
 CloseBtn.ZIndex = 3
@@ -497,7 +533,7 @@ local Sidebar = Instance.new("Frame", Main)
 Sidebar.Size = UDim2.new(0, 124, 1, -36)
 Sidebar.Position = UDim2.new(0, 0, 0, 36)
 Sidebar.BackgroundColor3 = Theme.SidebarBg
-Sidebar.BackgroundTransparency = 0.25
+Sidebar.BackgroundTransparency = 0.22
 Sidebar.ZIndex = 2
 
 local SidebarLine = Instance.new("Frame", Sidebar)
@@ -510,9 +546,9 @@ SidebarLine.ZIndex = 3
 local LockBtnMenu = Instance.new("TextButton", Sidebar)
 LockBtnMenu.Size = UDim2.new(1, -14, 0, 26)
 LockBtnMenu.Position = UDim2.new(0, 7, 0, 7)
-LockBtnMenu.BackgroundColor3 = getgenv().Capri.LockButtons and Color3.fromRGB(20, 65, 40) or Theme.CardBg
+LockBtnMenu.BackgroundColor3 = getgenv().Capri.LockButtons and Theme.GreenSoft or Theme.RedSoft
 LockBtnMenu.Text = getgenv().Capri.LockButtons and "🔒 Khóa nút: ON" or "🔓 Khóa nút: OFF"
-LockBtnMenu.TextColor3 = getgenv().Capri.LockButtons and Theme.Accent or Theme.TextSecondary
+LockBtnMenu.TextColor3 = getgenv().Capri.LockButtons and Theme.Green or Theme.Red
 LockBtnMenu.Font = Enum.Font.GothamSemibold
 LockBtnMenu.TextSize = 11
 LockBtnMenu.ZIndex = 3
@@ -522,8 +558,8 @@ LockBtnMenu.MouseButton1Click:Connect(function()
     getgenv().Capri.LockButtons = not getgenv().Capri.LockButtons
     local state = getgenv().Capri.LockButtons
     LockBtnMenu.Text = state and "🔒 Khóa nút: ON" or "🔓 Khóa nút: OFF"
-    LockBtnMenu.TextColor3 = state and Theme.Accent or Theme.TextSecondary
-    LockBtnMenu.BackgroundColor3 = state and Color3.fromRGB(20, 65, 40) or Theme.CardBg
+    LockBtnMenu.TextColor3 = state and Theme.Green or Theme.Red
+    LockBtnMenu.BackgroundColor3 = state and Theme.GreenSoft or Theme.RedSoft
 end)
 
 local TabHolder = Instance.new("ScrollingFrame", Sidebar)
@@ -531,8 +567,8 @@ TabHolder.Size = UDim2.new(1, -10, 1, -66)
 TabHolder.Position = UDim2.new(0, 5, 0, 38)
 TabHolder.BackgroundTransparency = 1
 TabHolder.ScrollBarThickness = 2
-TabHolder.ScrollBarImageColor3 = Theme.Accent
-TabHolder.CanvasSize = UDim2.new(0, 0, 0, 300)
+TabHolder.ScrollBarImageColor3 = Theme.Red
+TabHolder.CanvasSize = UDim2.new(0, 0, 0, 340)
 TabHolder.ZIndex = 3
 
 local TabListLayout = Instance.new("UIListLayout", TabHolder)
@@ -547,7 +583,7 @@ AntibanLabel.Size = UDim2.new(1, 0, 0, 22)
 AntibanLabel.Position = UDim2.new(0, 0, 1, -24)
 AntibanLabel.BackgroundTransparency = 1
 AntibanLabel.Text = "● Antiban Active"
-AntibanLabel.TextColor3 = Theme.Accent
+AntibanLabel.TextColor3 = Theme.Green
 AntibanLabel.Font = Enum.Font.GothamBold
 AntibanLabel.TextSize = 10
 AntibanLabel.ZIndex = 3
@@ -563,7 +599,7 @@ local SearchBox = Instance.new("TextBox", RightArea)
 SearchBox.Size = UDim2.new(1, -6, 0, 28)
 SearchBox.Position = UDim2.new(0, 2, 0, 0)
 SearchBox.BackgroundColor3 = Theme.CardBg
-SearchBox.PlaceholderText = "🔍 Tìm nhanh tính năng trong tab..."
+SearchBox.PlaceholderText = "🔍 Tìm nhanh tính năng..."
 SearchBox.PlaceholderColor3 = Theme.TextSecondary
 SearchBox.Text = ""
 SearchBox.TextColor3 = Theme.TextPrimary
@@ -577,8 +613,10 @@ local SearchPad = Instance.new("UIPadding", SearchBox)
 SearchPad.PaddingLeft = UDim.new(0, 10)
 SearchPad.PaddingRight = UDim.new(0, 10)
 local SearchStroke = Instance.new("UIStroke", SearchBox)
-SearchStroke.Color = Theme.Stroke
-SearchStroke.Thickness = 1
+SearchStroke.Color = Color3.new(1, 1, 1)
+SearchStroke.Thickness = 1.1
+SearchStroke.Transparency = 0.25
+addGreenRedGradient(SearchStroke, 0)
 
 local Container = Instance.new("Frame", RightArea)
 Container.Size = UDim2.new(1, 0, 1, -34)
@@ -591,9 +629,9 @@ local ResizeButton = Instance.new("TextButton", Main)
 ResizeButton.Size = UDim2.new(0, 20, 0, 20)
 ResizeButton.AnchorPoint = Vector2.new(1, 1)
 ResizeButton.Position = UDim2.new(1, -3, 1, -3)
-ResizeButton.BackgroundColor3 = Theme.Accent
+ResizeButton.BackgroundColor3 = Theme.Red
 ResizeButton.Text = "↗"
-ResizeButton.TextColor3 = Theme.BgDark
+ResizeButton.TextColor3 = Theme.TextPrimary
 ResizeButton.Font = Enum.Font.GothamBold
 ResizeButton.TextSize = 11
 ResizeButton.ZIndex = 5
@@ -605,8 +643,8 @@ UserInputService.InputChanged:Connect(function(input)
     if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local deltaX = input.Position.X - Main.AbsolutePosition.X
         local deltaY = input.Position.Y - Main.AbsolutePosition.Y
-        local newW = math.clamp(deltaX, 410, 740)
-        local newH = math.clamp(deltaY, 240, 480)
+        local newW = math.clamp(deltaX, 420, 760)
+        local newH = math.clamp(deltaY, 250, 500)
         Main.Size = UDim2.new(0, newW, 0, newH)
     end
 end)
@@ -618,7 +656,7 @@ end)
 
 local Pages = {}
 local TabButtons = {}
-local ActiveTabName = "PVP"
+local ActiveTabName = "Home"
 
 local function applySearchFilter()
     local q = string.lower(SearchBox.Text or "")
@@ -639,7 +677,7 @@ local function createTabMenu(tabName)
     local tabBtn = Instance.new("TextButton", TabHolder)
     tabBtn.Size = UDim2.new(1, -2, 0, 28)
     tabBtn.BackgroundColor3 = Theme.CardBg
-    tabBtn.BackgroundTransparency = 0.35
+    tabBtn.BackgroundTransparency = 0.25
     tabBtn.Text = tabName
     tabBtn.TextColor3 = Theme.TextSecondary
     tabBtn.Font = Enum.Font.GothamSemibold
@@ -651,7 +689,7 @@ local function createTabMenu(tabName)
     indicator.Name = "Indicator"
     indicator.Size = UDim2.new(0, 3, 0, 16)
     indicator.Position = UDim2.new(0, 3, 0.5, -8)
-    indicator.BackgroundColor3 = Theme.BgDark
+    indicator.BackgroundColor3 = Theme.Red
     indicator.Visible = false
     indicator.ZIndex = 4
     Instance.new("UICorner", indicator).CornerRadius = UDim.new(1, 0)
@@ -661,7 +699,7 @@ local function createTabMenu(tabName)
     page.BackgroundTransparency = 1
     page.CanvasSize = UDim2.new(0, 0, 0, 500)
     page.ScrollBarThickness = 3
-    page.ScrollBarImageColor3 = Theme.Accent
+    page.ScrollBarImageColor3 = Theme.Green
     page.Visible = false
     page.ZIndex = 2
 
@@ -682,8 +720,8 @@ local function createTabMenu(tabName)
             local isSel = (name == tabName)
             p.Visible = isSel
             local tb = TabButtons[name]
-            tb.BackgroundColor3 = isSel and Theme.Accent or Theme.CardBg
-            tb.BackgroundTransparency = isSel and 0 or 0.35
+            tb.BackgroundColor3 = isSel and Theme.Green or Theme.CardBg
+            tb.BackgroundTransparency = isSel and 0 or 0.25
             tb.TextColor3 = isSel and Theme.BgDark or Theme.TextSecondary
             tb.Font = isSel and Enum.Font.GothamBold or Enum.Font.GothamSemibold
             local ind = tb:FindFirstChild("Indicator")
@@ -695,6 +733,7 @@ local function createTabMenu(tabName)
     return page
 end
 
+local homePage = createTabMenu("Home")
 local pvpPage = createTabMenu("PVP")
 local combatPage = createTabMenu("Combat")
 local aimEspPage = createTabMenu("Aim & ESP")
@@ -705,25 +744,26 @@ local serverPage = createTabMenu("Máy chủ")
 local superBaKhiPage = createTabMenu("Siêu Bá Khí")
 local utilityPage = createTabMenu("Nút")
 
-Pages["PVP"].Visible = true
-TabButtons["PVP"].BackgroundColor3 = Theme.Accent
-TabButtons["PVP"].BackgroundTransparency = 0
-TabButtons["PVP"].TextColor3 = Theme.BgDark
-TabButtons["PVP"].Font = Enum.Font.GothamBold
-TabButtons["PVP"].Indicator.Visible = true
+Pages["Home"].Visible = true
+TabButtons["Home"].BackgroundColor3 = Theme.Green
+TabButtons["Home"].BackgroundTransparency = 0
+TabButtons["Home"].TextColor3 = Theme.BgDark
+TabButtons["Home"].Font = Enum.Font.GothamBold
+TabButtons["Home"].Indicator.Visible = true
 
 -- ==========================================
--- UI COMPONENTS HIỆN ĐẠI (SECTION, SWITCH, SLIDER, ACTION)
+-- UI COMPONENTS (XANH LÁ MIX ĐỎ)
 -- ==========================================
 local menuButtons = {}
 local setButtonState
+local updateRangeMode
 
-local function addSection(parentPage, title)
+local function addSection(parentPage, title, accentColor)
     local lbl = Instance.new("TextLabel", parentPage)
     lbl.Size = UDim2.new(1, -8, 0, 20)
     lbl.BackgroundTransparency = 1
     lbl.Text = "  " .. string.upper(title)
-    lbl.TextColor3 = Theme.Accent
+    lbl.TextColor3 = accentColor or Theme.Green
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Font = Enum.Font.GothamBold
     lbl.TextSize = 10
@@ -744,9 +784,9 @@ local function addBtn(parentPage, name, key, callback)
     card:SetAttribute("SearchTag", string.lower(name))
     Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
     local stroke = Instance.new("UIStroke", card)
-    stroke.Color = currentState and Theme.Accent or Theme.Stroke
+    stroke.Color = currentState and Theme.Green or Theme.Red
     stroke.Thickness = 1
-    stroke.Transparency = currentState and 0.35 or 0.1
+    stroke.Transparency = currentState and 0.25 or 0.55
 
     local title = Instance.new("TextLabel", card)
     title.Size = UDim2.new(1, -62, 1, 0)
@@ -759,12 +799,11 @@ local function addBtn(parentPage, name, key, callback)
     title.TextSize = 12
     title.ZIndex = 3
 
-    -- Switch Pill hiện đại
     local pill = Instance.new("Frame", card)
     pill.Size = UDim2.new(0, 38, 0, 20)
     pill.AnchorPoint = Vector2.new(1, 0.5)
     pill.Position = UDim2.new(1, -10, 0.5, 0)
-    pill.BackgroundColor3 = currentState and Theme.Accent or Theme.OffPill
+    pill.BackgroundColor3 = currentState and Theme.Green or Theme.OffPill
     pill.ZIndex = 3
     Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
@@ -772,19 +811,19 @@ local function addBtn(parentPage, name, key, callback)
     dot.Size = UDim2.new(0, 14, 0, 14)
     dot.AnchorPoint = Vector2.new(0, 0.5)
     dot.Position = currentState and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
-    dot.BackgroundColor3 = currentState and Theme.BgDark or Theme.TextPrimary
+    dot.BackgroundColor3 = currentState and Theme.BgDark or Theme.Red
     dot.ZIndex = 4
     Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
 
     local function render(state)
-        TweenService:Create(pill, TweenInfo.new(0.16), { BackgroundColor3 = state and Theme.Accent or Theme.OffPill }):Play()
-        TweenService:Create(dot, TweenInfo.new(0.16), {
+        TweenService:Create(pill, TweenInfo.new(0.15), { BackgroundColor3 = state and Theme.Green or Theme.OffPill }):Play()
+        TweenService:Create(dot, TweenInfo.new(0.15), {
             Position = state and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
-            BackgroundColor3 = state and Theme.BgDark or Theme.TextPrimary
+            BackgroundColor3 = state and Theme.BgDark or Theme.Red
         }):Play()
         title.TextColor3 = state and Theme.TextPrimary or Theme.TextSecondary
-        stroke.Color = state and Theme.Accent or Theme.Stroke
-        stroke.Transparency = state and 0.35 or 0.1
+        stroke.Color = state and Theme.Green or Theme.Red
+        stroke.Transparency = state and 0.25 or 0.55
     end
 
     menuButtons[key] = { render = render }
@@ -806,7 +845,7 @@ setButtonState = function(key, state)
     end
 end
 
-local function addActionBtn(parentPage, name, callback, badgeText)
+local function addActionBtn(parentPage, name, callback, badgeText, badgeBg, badgeFg)
     local b = Instance.new("TextButton", parentPage)
     b.Size = UDim2.new(1, -8, 0, 31)
     b.BackgroundColor3 = Theme.CardBg
@@ -820,7 +859,7 @@ local function addActionBtn(parentPage, name, callback, badgeText)
     st.Thickness = 1
 
     local lbl = Instance.new("TextLabel", b)
-    lbl.Size = UDim2.new(1, -76, 1, 0)
+    lbl.Size = UDim2.new(1, -86, 1, 0)
     lbl.Position = UDim2.new(0, 11, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = name
@@ -831,12 +870,12 @@ local function addActionBtn(parentPage, name, callback, badgeText)
     lbl.ZIndex = 3
 
     local badge = Instance.new("TextLabel", b)
-    badge.Size = UDim2.new(0, 58, 0, 20)
+    badge.Size = UDim2.new(0, 68, 0, 20)
     badge.AnchorPoint = Vector2.new(1, 0.5)
     badge.Position = UDim2.new(1, -8, 0.5, 0)
-    badge.BackgroundColor3 = Color3.fromRGB(20, 55, 42)
+    badge.BackgroundColor3 = badgeBg or Theme.RedSoft
     badge.Text = badgeText or "CHỌN"
-    badge.TextColor3 = Theme.Accent
+    badge.TextColor3 = badgeFg or Theme.Red
     badge.Font = Enum.Font.GothamBold
     badge.TextSize = 10
     badge.ZIndex = 3
@@ -852,7 +891,7 @@ local function addActionBtn(parentPage, name, callback, badgeText)
     return b, lbl, badge
 end
 
-local function addSlider(parentPage, titleText, key, minVal, maxVal, step, isFloat)
+local function addSlider(parentPage, titleText, key, minVal, maxVal, step, isFloat, onValueChanged)
     local frame = Instance.new("Frame", parentPage)
     frame.Size = UDim2.new(1, -8, 0, 38)
     frame.BackgroundColor3 = Theme.CardBg
@@ -880,7 +919,7 @@ local function addSlider(parentPage, titleText, key, minVal, maxVal, step, isFlo
     valLabel.Position = UDim2.new(1, -10, 0, 2)
     valLabel.BackgroundTransparency = 1
     valLabel.Text = tostring(getgenv().Capri[key])
-    valLabel.TextColor3 = Theme.Accent
+    valLabel.TextColor3 = Theme.Green
     valLabel.TextXAlignment = Enum.TextXAlignment.Right
     valLabel.Font = Enum.Font.GothamBold
     valLabel.TextSize = 11
@@ -897,15 +936,16 @@ local function addSlider(parentPage, titleText, key, minVal, maxVal, step, isFlo
 
     local barFill = Instance.new("Frame", barBg)
     barFill.Size = UDim2.new(initRatio, 0, 1, 0)
-    barFill.BackgroundColor3 = Theme.Accent
+    barFill.BackgroundColor3 = Color3.new(1, 1, 1)
     barFill.ZIndex = 4
     Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+    addGreenRedGradient(barFill, 0)
 
     local knob = Instance.new("TextButton", barBg)
     knob.Size = UDim2.new(0, 13, 0, 13)
     knob.AnchorPoint = Vector2.new(0.5, 0.5)
     knob.Position = UDim2.new(initRatio, 0, 0.5, 0)
-    knob.BackgroundColor3 = Theme.TextPrimary
+    knob.BackgroundColor3 = Theme.Red
     knob.Text = ""
     knob.ZIndex = 5
     Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
@@ -925,6 +965,7 @@ local function addSlider(parentPage, titleText, key, minVal, maxVal, step, isFlo
         valLabel.Text = tostring(val)
         barFill.Size = UDim2.new(ratio, 0, 1, 0)
         knob.Position = UDim2.new(ratio, 0, 0.5, 0)
+        if onValueChanged then onValueChanged(val) end
     end
 
     local function beginDrag(input)
@@ -963,7 +1004,7 @@ local function addCycler(parentPage, prefix, key, options, onChanged)
         getgenv().Capri[key] = nextVal
         bg.Text = tostring(nextVal)
         if onChanged then onChanged(nextVal) end
-    end, tostring(getgenv().Capri[key]))
+    end, tostring(getgenv().Capri[key]), Theme.GreenSoft, Theme.Green)
     badge.Size = UDim2.new(0, 88, 0, 20)
 end
 
@@ -975,16 +1016,117 @@ local function runCommF(...)
     end)
 end
 
+updateRangeMode = function(selectedMode)
+    local C = getgenv().Capri
+    C.NormalZone_Active = (selectedMode == "Normal")
+    C.SuperZone_Active = (selectedMode == "Super")
+    C.Aim360 = (selectedMode == "360")
+
+    setButtonState("NormalZone_Active", C.NormalZone_Active)
+    setButtonState("SuperZone_Active", C.SuperZone_Active)
+    setButtonState("Aim360", C.Aim360)
+
+    ZoneDragButton.Visible = C.ShowZone and not C.Aim360
+end
+
+-- ==========================================
+-- 0. TAB HOME (MỚI BỔ SUNG)
+-- ==========================================
+addSection(homePage, "Thông tin người chơi", Theme.Green)
+
+local profileCard = Instance.new("Frame", homePage)
+profileCard.Size = UDim2.new(1, -8, 0, 52)
+profileCard.BackgroundColor3 = Theme.CardBg
+profileCard.ZIndex = 2
+profileCard:SetAttribute("SearchTag", "home profile player info")
+Instance.new("UICorner", profileCard).CornerRadius = UDim.new(0, 8)
+local pStroke = Instance.new("UIStroke", profileCard)
+pStroke.Color = Color3.new(1, 1, 1)
+pStroke.Thickness = 1.1
+pStroke.Transparency = 0.2
+addGreenRedGradient(pStroke, 45)
+
+local avatarImg = Instance.new("ImageLabel", profileCard)
+avatarImg.Size = UDim2.new(0, 38, 0, 38)
+avatarImg.Position = UDim2.new(0, 8, 0.5, -19)
+avatarImg.BackgroundColor3 = Theme.BgDark
+avatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=150&h=150"
+avatarImg.ZIndex = 3
+Instance.new("UICorner", avatarImg).CornerRadius = UDim.new(1, 0)
+local avStroke = Instance.new("UIStroke", avatarImg)
+avStroke.Color = Theme.Green
+avStroke.Thickness = 1.5
+
+local dispLbl = Instance.new("TextLabel", profileCard)
+dispLbl.Size = UDim2.new(1, -56, 0, 20)
+dispLbl.Position = UDim2.new(0, 52, 0, 6)
+dispLbl.BackgroundTransparency = 1
+dispLbl.Text = LocalPlayer.DisplayName .. " (@" .. LocalPlayer.Name .. ")"
+dispLbl.TextColor3 = Theme.TextPrimary
+dispLbl.TextXAlignment = Enum.TextXAlignment.Left
+dispLbl.Font = Enum.Font.GothamBold
+dispLbl.TextSize = 12
+dispLbl.ZIndex = 3
+
+local statusLbl = Instance.new("TextLabel", profileCard)
+statusLbl.Size = UDim2.new(1, -56, 0, 18)
+statusLbl.Position = UDim2.new(0, 52, 0, 26)
+statusLbl.BackgroundTransparency = 1
+statusLbl.Text = "ID: " .. tostring(LocalPlayer.UserId) .. "  •  Capri Green/Red"
+statusLbl.TextColor3 = Theme.Red
+statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+statusLbl.Font = Enum.Font.GothamSemibold
+statusLbl.TextSize = 10
+statusLbl.ZIndex = 3
+
+addSection(homePage, "Điều khiển nhanh & Aim 360°", Theme.Red)
+addBtn(homePage, "Aim 360°", "Aim360", function(v)
+    if v then updateRangeMode("360") end
+end)
+addBtn(homePage, "Text Overlay (ESP / Zone)", "TextOverlayEnabled")
+addBtn(homePage, "Âm thanh game (Sound)", "SoundEnabled", function()
+    applyGameAudio()
+end)
+addSlider(homePage, "Âm lượng (Volume %)", "MasterVolume", 0, 100, 1, false, function()
+    applyGameAudio()
+end)
+addCycler(homePage, "Ngôn ngữ (Language)", "Language", { "VI", "EN" })
+
+addSection(homePage, "Lưu & Khôi phục", Theme.Green)
+addActionBtn(homePage, "Lưu cài đặt Home & Menu", function(_, bg)
+    SaveSettings()
+    bg.Text = "ĐÃ LƯU"
+    bg.BackgroundColor3 = Theme.GreenSoft
+    bg.TextColor3 = Theme.Green
+    task.delay(1, function()
+        bg.Text = "LƯU"
+        bg.BackgroundColor3 = Theme.RedSoft
+        bg.TextColor3 = Theme.Red
+    end)
+end, "LƯU", Theme.RedSoft, Theme.Red)
+
+addActionBtn(homePage, "Đặt lại vị trí nút nổi", function(_, bg)
+    applyDefaultPos()
+    bg.Text = "XONG"
+    bg.BackgroundColor3 = Theme.GreenSoft
+    bg.TextColor3 = Theme.Green
+    task.delay(1, function()
+        bg.Text = "RESET"
+        bg.BackgroundColor3 = Theme.RedSoft
+        bg.TextColor3 = Theme.Red
+    end)
+end, "RESET", Theme.RedSoft, Theme.Red)
+
 -- ==========================================
 -- 1. TAB PVP
 -- ==========================================
-addSection(pvpPage, "Di chuyển & Tốc độ")
+addSection(pvpPage, "Di chuyển & Tốc độ", Theme.Green)
 addBtn(pvpPage, "Speed", "Speed_Active")
 addSlider(pvpPage, "Tốc độ chạy", "WalkSpeedValue", 16, 150, 1, false)
 addBtn(pvpPage, "Jump Button", "Jump_Active", function(v) JumpBtn.Visible = v end)
 addBtn(pvpPage, "Super Dash (~200m)", "SuperDash_Active", function(v) DashBtn.Visible = v end)
 
-addSection(pvpPage, "Chiến đấu PVP")
+addSection(pvpPage, "Chiến đấu PVP", Theme.Red)
 addBtn(pvpPage, "Hitbox Player", "HB")
 addBtn(pvpPage, "Lock Players", "CamLock_Player", function(v)
     CamBtn.Visible = v or getgenv().Capri.CamLock_Active
@@ -998,14 +1140,14 @@ addBtn(pvpPage, "V4 Button (Y)", "V4_Active", function(v) V4Btn.Visible = v end)
 -- ==========================================
 -- 2. TAB COMBAT
 -- ==========================================
-addSection(combatPage, "Tấn công nhanh")
+addSection(combatPage, "Tấn công nhanh", Theme.Green)
 addCycler(combatPage, "Fast Attack Mode", "FastAttackMode", { "Mode 1", "Mode 2" })
 addBtn(combatPage, "Fast Attack Mobs", "FastAttackMobs")
 addBtn(combatPage, "Fast Attack Player", "FastAttackPlayer")
 addBtn(combatPage, "Fruit M1", "FruitM1")
 addBtn(combatPage, "Void Fruit M1", "VoidFruitM1")
 
-addSection(combatPage, "Tự động hỗ trợ")
+addSection(combatPage, "Tự động hỗ trợ", Theme.Red)
 addBtn(combatPage, "Auto Haki (Buso)", "AutoHaki")
 addBtn(combatPage, "Auto Ken (Quan sát)", "AutoKen")
 addBtn(combatPage, "Auto Tộc V3", "AutoV3")
@@ -1025,8 +1167,12 @@ local function getOtherPlayerNames()
     return t
 end
 
-addSection(aimEspPage, "Mục tiêu & Bộ lọc")
-local _, targetLbl, targetBadge = addActionBtn(aimEspPage, "Mục tiêu chỉ định", function(_, bg)
+addSection(aimEspPage, "Aim 360° & Bộ lọc mục tiêu", Theme.Green)
+addBtn(aimEspPage, "Aim 360°", "Aim360", function(v)
+    if v then updateRangeMode("360") end
+end)
+
+local _, _, targetBadge = addActionBtn(aimEspPage, "Mục tiêu chỉ định", function(_, bg)
     local list = getOtherPlayerNames()
     if #list == 0 then
         getgenv().Capri.SelectedAimPlayer = ""
@@ -1102,7 +1248,7 @@ local function createRJR(plr)
 
     local fill = Instance.new("Frame")
     fill.Size = UDim2.new(1, 0, 1, 0)
-    fill.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+    fill.BackgroundColor3 = Theme.Green
     fill.BorderSizePixel = 0
     fill.Parent = bar
 
@@ -1144,30 +1290,32 @@ local function tickRJR()
         end
 
         local teamName = (plr.Team and plr.Team.Name) or ""
-        local teamCol = teamName == "Marines" and Color3.fromRGB(0, 170, 255) or (teamName == "Pirates" and Color3.fromRGB(255, 59, 59) or Color3.fromRGB(255, 255, 0))
+        local teamCol = teamName == "Marines" and Color3.fromRGB(0, 170, 255) or (teamName == "Pirates" and Theme.Red or Color3.fromRGB(255, 255, 0))
         local teamTag = teamName == "Marines" and "Hải quân" or (teamName == "Pirates" and "Hải tặc" or "Không rõ")
         local dist = math.floor((hrp.Position - myRoot.Position).Magnitude)
         local hpPct = math.floor((hum.Health / hum.MaxHealth) * 100)
         local showBar = (C.RJR_ESP_Layout == "Kiểu thanh máu")
 
-        o.bar.Visible = showBar
+        o.bar.Visible = showBar and C.TextOverlayEnabled
         if showBar then
             o.fill.Size = UDim2.new(math.clamp(hpPct / 100, 0, 1), 0, 1, 0)
-            o.fill.BackgroundColor3 = hpPct > 50 and Color3.fromRGB(0, 255, 0) or (hpPct > 25 and Color3.fromRGB(255, 200, 0) or Color3.fromRGB(255, 40, 40))
+            o.fill.BackgroundColor3 = hpPct > 50 and Theme.Green or (hpPct > 25 and Color3.fromRGB(255, 200, 0) or Theme.Red)
         end
 
         local lines = {}
-        if C.RJR_ESP_Name then
-            table.insert(lines, string.format("[%s] <font color=\"rgb(%d,%d,%d)\">%s</font>", teamTag, math.floor(teamCol.R * 255), math.floor(teamCol.G * 255), math.floor(teamCol.B * 255), plr.Name))
+        if C.TextOverlayEnabled then
+            if C.RJR_ESP_Name then
+                table.insert(lines, string.format("[%s] <font color=\"rgb(%d,%d,%d)\">%s</font>", teamTag, math.floor(teamCol.R * 255), math.floor(teamCol.G * 255), math.floor(teamCol.B * 255), plr.Name))
+            end
+            if C.RJR_ESP_Level then table.insert(lines, "<font color=\"rgb(0,255,128)\">Lv." .. tostring(c.lvl) .. "</font>") end
+            if C.RJR_ESP_Fruit then table.insert(lines, "<font color=\"rgb(255,105,180)\">Trái: " .. c.fruit .. "</font>") end
+            if C.RJR_ESP_Bounty then
+                local bStr = c.bty >= 1000000 and string.format("%.1fM", c.bty / 1000000) or string.format("%.1fK", c.bty / 1000)
+                table.insert(lines, "<font color=\"rgb(255,215,0)\">Truy nã: " .. bStr .. "</font>")
+            end
+            if C.RJR_ESP_Distance then table.insert(lines, "<font color=\"rgb(0,255,255)\">" .. tostring(dist) .. "m</font>") end
+            if C.RJR_ESP_HP and not showBar then table.insert(lines, "<font color=\"rgb(255,55,85)\">Máu " .. tostring(hpPct) .. "%</font>") end
         end
-        if C.RJR_ESP_Level then table.insert(lines, "<font color=\"rgb(0,255,0)\">Lv." .. tostring(c.lvl) .. "</font>") end
-        if C.RJR_ESP_Fruit then table.insert(lines, "<font color=\"rgb(255,105,180)\">Trái: " .. c.fruit .. "</font>") end
-        if C.RJR_ESP_Bounty then
-            local bStr = c.bty >= 1000000 and string.format("%.1fM", c.bty / 1000000) or string.format("%.1fK", c.bty / 1000)
-            table.insert(lines, "<font color=\"rgb(255,215,0)\">Truy nã: " .. bStr .. "</font>")
-        end
-        if C.RJR_ESP_Distance then table.insert(lines, "<font color=\"rgb(0,255,255)\">" .. tostring(dist) .. "m</font>") end
-        if C.RJR_ESP_HP and not showBar then table.insert(lines, "<font color=\"rgb(255,85,85)\">Máu " .. tostring(hpPct) .. "%</font>") end
         o.label.Text = table.concat(lines, "\n")
 
         if C.RJR_ESP_Highlight then
@@ -1203,7 +1351,7 @@ local function setRJRESP(on)
 end
 Players.PlayerRemoving:Connect(function(p) removeRJR(p); rjrCache[p] = nil end)
 
-addSection(aimEspPage, "Hiển thị ESP (RJR)")
+addSection(aimEspPage, "Hiển thị ESP (RJR)", Theme.Red)
 addBtn(aimEspPage, "Bật RJR ESP", "RJR_ESPEnabled", setRJRESP)
 addCycler(aimEspPage, "Kiểu hiển thị", "RJR_ESP_Layout", { "Cổ điển", "Kiểu thanh máu" })
 addBtn(aimEspPage, "Hiện Tên & Phe", "RJR_ESP_Name")
@@ -1215,9 +1363,9 @@ addBtn(aimEspPage, "Hiện Phần Trăm Máu", "RJR_ESP_HP")
 addBtn(aimEspPage, "Highlight Nhân Vật", "RJR_ESP_Highlight")
 
 -- ==========================================
--- 4. TAB SHOP (MỚI BỔ SUNG ĐẦY ĐỦ)
+-- 4. TAB SHOP
 -- ==========================================
-addSection(shopPage, "Chỉ số, Tộc & Phe")
+addSection(shopPage, "Chỉ số, Tộc & Phe", Theme.Green)
 addActionBtn(shopPage, "Tẩy Điểm (Refund Stats)", function() runCommF("BlackbeardReward", "Refund", "2") end, "2.5K F")
 addActionBtn(shopPage, "Đổi Tộc Ngẫu Nhiên (Reroll)", function() runCommF("BlackbeardReward", "Reroll", "2") end, "3K F")
 addActionBtn(shopPage, "Đổi Sang Tộc Ghoul", function() runCommF("Ectoplasm", "Change", 4) end, "ĐỔI")
@@ -1225,7 +1373,7 @@ addActionBtn(shopPage, "Đổi Sang Tộc Cyborg", function() runCommF("CyborgTr
 addActionBtn(shopPage, "Gia Nhập Hải Tặc (Pirates)", function() runCommF("SetTeam", "Pirates") end, "PHE")
 addActionBtn(shopPage, "Gia Nhập Hải Quân (Marines)", function() runCommF("SetTeam", "Marines") end, "PHE")
 
-addSection(shopPage, "Trái Ác Quỷ")
+addSection(shopPage, "Trái Ác Quỷ", Theme.Red)
 addActionBtn(shopPage, "Quay Trái Ngẫu Nhiên (Gacha)", function() runCommF("Cousin", "Buy") end, "QUAY")
 addActionBtn(shopPage, "Cất Tất Cả Trái Vào Kho", function()
     local char = LocalPlayer.Character
@@ -1242,7 +1390,7 @@ addActionBtn(shopPage, "Cất Tất Cả Trái Vào Kho", function()
     end
 end, "CẤT")
 
-addSection(shopPage, "Võ Thuật (Fighting Styles)")
+addSection(shopPage, "Võ Thuật (Fighting Styles)", Theme.Green)
 local fightingStyles = {
     { "Black Leg", "BuyBlackLeg" },
     { "Electro", "BuyElectro" },
@@ -1258,21 +1406,17 @@ local fightingStyles = {
 }
 for _, fs in ipairs(fightingStyles) do
     addActionBtn(shopPage, "Học " .. fs[1], function()
-        if fs[3] then
-            runCommF(fs[2], fs[3], fs[4])
-        else
-            runCommF(fs[2])
-        end
-    end, "HỌC")
+        if fs[3] then runCommF(fs[2], fs[3], fs[4]) else runCommF(fs[2]) end
+    end, "HỌC", Theme.GreenSoft, Theme.Green)
 end
 
-addSection(shopPage, "Kỹ Năng Cơ Bản")
+addSection(shopPage, "Kỹ Năng Cơ Bản", Theme.Red)
 addActionBtn(shopPage, "Mua Nhảy Cao (Air Jump)", function() runCommF("BuyHaki", "Geppo") end, "MUA")
 addActionBtn(shopPage, "Mua Haki Vũ Trang (Aura)", function() runCommF("BuyHaki", "Buso") end, "MUA")
 addActionBtn(shopPage, "Mua Dịch Chuyển (Flash Step)", function() runCommF("BuyHaki", "Soru") end, "MUA")
 addActionBtn(shopPage, "Mua Haki Quan Sát (Instinct)", function() runCommF("KenTalk", "Buy") end, "MUA")
 
-addSection(shopPage, "Kiếm, Súng & Phụ Kiện")
+addSection(shopPage, "Kiếm, Súng & Phụ Kiện", Theme.Green)
 local weapons = {
     { "Dual Katana", "BuyItem", "Dual Katana" },
     { "Iron Mace", "BuyItem", "Iron Mace" },
@@ -1287,12 +1431,8 @@ local weapons = {
 }
 for _, wp in ipairs(weapons) do
     addActionBtn(shopPage, "Mua " .. wp[1], function()
-        if wp[4] then
-            runCommF(wp[2], wp[3], wp[4])
-        else
-            runCommF(wp[2], wp[3])
-        end
-    end, "MUA")
+        if wp[4] then runCommF(wp[2], wp[3], wp[4]) else runCommF(wp[2], wp[3]) end
+    end, "MUA", Theme.GreenSoft, Theme.Green)
 end
 
 -- ==========================================
@@ -1363,7 +1503,7 @@ local function startChase(mode)
     end)
 end
 
-addSection(tpPage, "Dịch chuyển theo người chơi")
+addSection(tpPage, "Dịch chuyển theo người chơi", Theme.Green)
 local _, _, tpBadge = addActionBtn(tpPage, "Người chơi đích", function(_, bg)
     local list = getOtherPlayerNames()
     if #list == 0 then
@@ -1437,7 +1577,7 @@ local points = World2 and {
 } or {})
 
 if #points > 0 then
-    addSection(tpPage, "Dịch chuyển nhanh địa điểm")
+    addSection(tpPage, "Dịch chuyển nhanh địa điểm", Theme.Red)
     for _, pt in ipairs(points) do
         addActionBtn(tpPage, pt.name, function()
             local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1447,7 +1587,7 @@ if #points > 0 then
                 hrp.CFrame = CFrame.new(pt.pos)
                 runCommF("requestEntrance", pt.pos)
             end
-        end, "TP")
+        end, "TP", Theme.GreenSoft, Theme.Green)
     end
 end
 
@@ -1456,7 +1596,7 @@ end
 -- ==========================================
 local jumpConn, noclipConn, walkWaterT, remWaterT, clickJumpConn, bringConn
 
-addSection(miscPage, "Chuyển động & Nhân vật")
+addSection(miscPage, "Chuyển động & Nhân vật", Theme.Green)
 addSlider(miscPage, "Translate Speed", "translateSpeed", 16, 500, 2, false)
 addBtn(miscPage, "Translate Accel", "translateAccel", function(v)
     if not v then
@@ -1564,7 +1704,7 @@ addBtn(miscPage, "Bring Mobs (Gom quái)", "BringMobs", function(v)
     end
 end)
 
-addSection(miscPage, "Môi trường & Đồ họa")
+addSection(miscPage, "Môi trường & Đồ họa", Theme.Red)
 addBtn(miscPage, "Walk On Water (Đi trên nước)", "WalkOnWater", function(v)
     if walkWaterT then task.cancel(walkWaterT); walkWaterT = nil end
     if v then
@@ -1623,18 +1763,18 @@ addActionBtn(miscPage, "FPS Boost (Giảm lag)", function()
             elseif d:IsA("Fire") or d:IsA("SpotLight") or d:IsA("Smoke") then d.Enabled = false end
         end
     end)
-end, "TỐI ƯU")
+end, "TỐI ƯU", Theme.GreenSoft, Theme.Green)
 addActionBtn(miscPage, "Unlock FPS (999)", function()
     if setfpscap then pcall(setfpscap, 999) end
-end, "MỞ")
+end, "MỞ", Theme.GreenSoft, Theme.Green)
 
 -- ==========================================
 -- 7. TAB MÁY CHỦ
 -- ==========================================
-addSection(serverPage, "Điều hướng Server")
+addSection(serverPage, "Điều hướng Server", Theme.Green)
 addActionBtn(serverPage, "Rejoin Server hiện tại", function()
     pcall(function() ReplicatedStorage:WaitForChild("__ServerBrowser"):InvokeServer("teleport", game.JobId) end)
-end, "VÀO LẠI")
+end, "VÀO LẠI", Theme.GreenSoft, Theme.Green)
 addCycler(serverPage, "Khu vực (Region)", "ServerRegion", { "Singapore", "Oregon", "Florida", "Texas", "California", "Hong Kong", "Đức", "Brazil" })
 addCycler(serverPage, "Số người chơi", "HopPlayerRange", { "1-12", "3-12", "5-12", "7-12", "9-12" }, function(lbl)
     local a, b = tostring(lbl):match("(%d+)%-(%d+)")
@@ -1686,30 +1826,17 @@ addActionBtn(serverPage, "Sao chép JobId", function(_, bg)
     if setclipboard then pcall(setclipboard, tostring(game.JobId)) end
     bg.Text = "ĐÃ COPY"
     task.delay(1, function() bg.Text = "COPY" end)
-end, "COPY")
+end, "COPY", Theme.GreenSoft, Theme.Green)
 
 -- ==========================================
 -- 8. TAB SIÊU BÁ KHÍ
 -- ==========================================
-local function updateRangeMode(selectedMode)
-    local C = getgenv().Capri
-    C.NormalZone_Active = (selectedMode == "Normal")
-    C.SuperZone_Active = (selectedMode == "Super")
-    C.Aim360 = (selectedMode == "360")
-
-    setButtonState("NormalZone_Active", C.NormalZone_Active)
-    setButtonState("SuperZone_Active", C.SuperZone_Active)
-    setButtonState("Aim360", C.Aim360)
-
-    ZoneDragButton.Visible = C.ShowZone and not C.Aim360
-end
-
-addSection(superBaKhiPage, "Sức mạnh đặc biệt")
+addSection(superBaKhiPage, "Sức mạnh đặc biệt", Theme.Red)
 addBtn(superBaKhiPage, "Kill Aura", "KA")
 addBtn(superBaKhiPage, "Hitbox Xe Tải (Size 80)", "SuperHB")
 addBtn(superBaKhiPage, "Aim NPC", "SilentAim_NPC")
 addBtn(superBaKhiPage, "Fast Attack", "FastAttack")
-addBtn(superBaKhiPage, "Aim Toàn Diện 360°", "Aim360", function(v)
+addBtn(superBaKhiPage, "Aim 360°", "Aim360", function(v)
     if v then updateRangeMode("360") end
 end)
 
@@ -1770,7 +1897,7 @@ end
 -- ==========================================
 -- 9. TAB NÚT & CÀI ĐẶT
 -- ==========================================
-addSection(utilityPage, "Hiển thị & Nút nổi")
+addSection(utilityPage, "Hiển thị & Nút nổi", Theme.Green)
 addBtn(utilityPage, "ESP Box + Distance", "ESP")
 addBtn(utilityPage, "Hiện nút Lock", "CamLock_Active", function(v)
     CamBtn.Visible = v or getgenv().Capri.CamLock_Player
@@ -1790,7 +1917,7 @@ addBtn(utilityPage, "Chế độ Super Zone", "SuperZone_Active", function(v)
     if v then updateRangeMode("Super") end
 end)
 
-addSection(utilityPage, "Cấu hình")
+addSection(utilityPage, "Cấu hình", Theme.Red)
 addActionBtn(utilityPage, "Lưu cấu hình hiện tại", function(_, bg)
     SaveSettings()
     bg.Text = "ĐÃ LƯU"
@@ -1836,16 +1963,16 @@ for _, b in ipairs({ CamBtn, AimBtn, JumpBtn, V4Btn, DashBtn }) do drag(b) end
 
 CamBtn.MouseButton1Click:Connect(function()
     getgenv().Capri.LockEnabled = not getgenv().Capri.LockEnabled
-    CamBtn.BackgroundColor3 = getgenv().Capri.LockEnabled and Theme.Accent or Color3.fromRGB(22, 25, 32)
-    CamBtn.TextColor3 = getgenv().Capri.LockEnabled and Theme.BgDark or Theme.TextPrimary
+    CamBtn.BackgroundColor3 = getgenv().Capri.LockEnabled and Theme.Red or Theme.CardBg
+    CamBtn.TextColor3 = getgenv().Capri.LockEnabled and Theme.TextPrimary or Theme.Red
 end)
 
 AimBtn.MouseButton1Click:Connect(function()
     local nextState = not getgenv().Capri.SilentAim_Player
     setButtonState("SilentAim_Player", nextState)
     setButtonState("Aim_Active", nextState)
-    AimBtn.BackgroundColor3 = nextState and Theme.Accent or Color3.fromRGB(22, 25, 32)
-    AimBtn.TextColor3 = nextState and Theme.BgDark or Theme.TextPrimary
+    AimBtn.BackgroundColor3 = nextState and Theme.Green or Theme.CardBg
+    AimBtn.TextColor3 = nextState and Theme.BgDark or Theme.Green
 end)
 
 -- ==========================================
@@ -2029,7 +2156,7 @@ do
 end
 
 -- ==========================================
--- ENGINE: TARGET SELECTOR, SILENT AIM, HITBOX, KILL AURA & ESP
+-- ENGINE: TARGET SELECTOR (HỖ TRỢ AIM 360°), SILENT AIM, HITBOX, KILL AURA & ESP
 -- ==========================================
 local function isValidAimPlayer(plr)
     local C = getgenv().Capri
@@ -2072,7 +2199,7 @@ task.spawn(function()
                     and Vector2.new(ZoneDragButton.AbsolutePosition.X + ZoneDragButton.AbsoluteSize.X / 2, ZoneDragButton.AbsolutePosition.Y + ZoneDragButton.AbsoluteSize.Y / 2)
                     or Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
 
-                local preferNearest = (C.AimMode ~= "Tự aim")
+                local preferNearest = (C.AimMode ~= "Tự aim") or C.Aim360
                 if preferNearest then shortest = math.huge end
 
                 for _, char in ipairs(potential) do
@@ -2087,9 +2214,7 @@ task.spawn(function()
                         local allowed = isNPC and C.MaxDist or (C.SilentAimPlayerRange or 700)
                         if mag <= allowed then
                             if (isNPC and C.SilentAim_NPC) or (not isNPC and (C.SilentAim_Player or C.CamLock_Player)) then
-                                if preferNearest then
-                                    if mag < shortest then shortest, best = mag, hPart end
-                                elseif C.Aim360 then
+                                if C.Aim360 or preferNearest then
                                     if mag < shortest then shortest, best = mag, hPart end
                                 else
                                     local screenPos, onScreen = Camera:WorldToViewportPoint(hPart.Position)
@@ -2166,10 +2291,10 @@ RunService.RenderStepped:Connect(function()
     FOVCircle.Position = circleCenter
     ZoneDragButton.Visible = C.ShowZone and not C.Aim360
 
-    AimBtn.BackgroundColor3 = anyAim and Theme.Accent or Color3.fromRGB(22, 25, 32)
-    AimBtn.TextColor3 = anyAim and Theme.BgDark or Theme.TextPrimary
-    CamBtn.BackgroundColor3 = C.LockEnabled and Theme.Accent or Color3.fromRGB(22, 25, 32)
-    CamBtn.TextColor3 = C.LockEnabled and Theme.BgDark or Theme.TextPrimary
+    AimBtn.BackgroundColor3 = anyAim and Theme.Green or Theme.CardBg
+    AimBtn.TextColor3 = anyAim and Theme.BgDark or Theme.Green
+    CamBtn.BackgroundColor3 = C.LockEnabled and Theme.Red or Theme.CardBg
+    CamBtn.TextColor3 = C.LockEnabled and Theme.TextPrimary or Theme.Red
 
     if C.LockEnabled and C.CurrentTarget and C.CurrentTarget.Parent then
         Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, C.CurrentTarget.Position), C.Smoothness)
@@ -2258,11 +2383,11 @@ RunService.RenderStepped:Connect(function()
                     local drawingObj = espDrawings[p]
                     if not drawingObj then
                         local box = Drawing.new("Square")
-                        box.Color = Theme.Accent; box.Thickness = 1.5; box.Filled = false
+                        box.Color = Theme.Green; box.Thickness = 1.5; box.Filled = false
                         local nameTag = Drawing.new("Text")
                         nameTag.Color = Color3.fromRGB(255, 255, 255); nameTag.Size = 14; nameTag.Center = true; nameTag.Outline = true
                         local line = Drawing.new("Line")
-                        line.Color = Theme.Accent; line.Thickness = 1; line.Transparency = 0.7
+                        line.Color = Theme.Red; line.Thickness = 1; line.Transparency = 0.75
                         drawingObj = { box = box, name = nameTag, line = line }
                         espDrawings[p] = drawingObj
                     end
@@ -2273,10 +2398,14 @@ RunService.RenderStepped:Connect(function()
                         drawingObj.box.Size = size
                         drawingObj.box.Position = Vector2.new(pos.X - size.X / 2, pos.Y - size.Y / 2)
                         drawingObj.box.Visible = true
-                        local distText = myRoot and (" [" .. math.floor((myRoot.Position - hrp.Position).Magnitude) .. "m]") or ""
-                        drawingObj.name.Text = p.Name .. " [" .. math.floor(hum.Health) .. " HP]" .. distText
-                        drawingObj.name.Position = Vector2.new(pos.X, pos.Y - size.Y / 2 - 20)
-                        drawingObj.name.Visible = true
+                        if C.TextOverlayEnabled then
+                            local distText = myRoot and (" [" .. math.floor((myRoot.Position - hrp.Position).Magnitude) .. "m]") or ""
+                            drawingObj.name.Text = p.Name .. " [" .. math.floor(hum.Health) .. " HP]" .. distText
+                            drawingObj.name.Position = Vector2.new(pos.X, pos.Y - size.Y / 2 - 20)
+                            drawingObj.name.Visible = true
+                        else
+                            drawingObj.name.Visible = false
+                        end
                         drawingObj.line.From = screenCenter
                         drawingObj.line.To = Vector2.new(pos.X, pos.Y)
                         drawingObj.line.Visible = true
