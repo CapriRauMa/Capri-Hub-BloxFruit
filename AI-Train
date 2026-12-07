@@ -1,1026 +1,462 @@
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local VirtualInputManager = game:GetService("VirtualInputManager")
-local HttpService = game:GetService("HttpService")
-local SoundService = game:GetService("SoundService")
-local Workspace = game:GetService("Workspace")
+-- ==========================================
+-- CAPRI MACRO SYSTEM (CHUỖI SKILL KEY, LOCK CAM THEO CHIÊU & LƯU FILE)
+-- ==========================================
+do
+    local MACRO_FILE = "Capri_Macros.json"
+    local WeaponKeys = {
+        Melee = { "Z", "X", "C" },
+        Fruit = { "Z", "X", "C", "V", "F" },
+        Sword = { "Z", "X" },
+        Gun   = { "Z", "X" },
+    }
+    local WeaponOrder = { "Melee", "Fruit", "Sword", "Gun" }
 
-local LocalPlayer = Players.LocalPlayer
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+    _G.MacroName = tostring(_G.MacroName or "Combo 1")
+    _G.SelectedMacro = tostring(_G.SelectedMacro or "")
+    _G.MacroCircle_Active = (_G.MacroCircle_Active == true)
+    _G.MacroCircleBtnPos = type(_G.MacroCircleBtnPos) == "table" and _G.MacroCircleBtnPos or { 0.80, 0, 0.45, 0 }
 
-local CapriMacro = {}
+    if type(_G.SavedMacros) ~= "table" then
+        _G.SavedMacros = {}
+    end
 
-local SAVE_FILE = "Capri_Macros.json"
+    if type(_G.MacroSteps) ~= "table" or #_G.MacroSteps == 0 then
+        _G.MacroSteps = {
+            { Weapon = "Melee", Key = "Z", LockCam = true,  Hold = 0, Time = 0.25, Enabled = true, Expanded = true },
+            { Weapon = "Sword", Key = "Z", LockCam = false, Hold = 0, Time = 0.25, Enabled = true, Expanded = true },
+        }
+    end
 
-local WeaponKeys = {
-	Melee = { "Z", "X", "C" },
-	Fruit = { "Z", "X", "C", "V", "F" },
-	Sword = { "Z", "X" },
-	Gun   = { "Z", "X" }
-}
+    local function loadExternalMacros()
+        if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile(MACRO_FILE) then
+            local ok, decoded = pcall(function()
+                return HttpService:JSONDecode(readfile(MACRO_FILE))
+            end)
+            if ok and type(decoded) == "table" then
+                for k, v in pairs(decoded) do
+                    if type(v) == "table" then
+                        _G.SavedMacros[k] = v
+                    end
+                end
+            end
+        end
+    end
 
-local WeaponOrder = { "Melee", "Fruit", "Sword", "Gun" }
+    local function saveAllMacroData()
+        if typeof(writefile) == "function" then
+            pcall(function()
+                writefile(MACRO_FILE, HttpService:JSONEncode(_G.SavedMacros))
+            end)
+        end
+        SaveCapriConfig()
+    end
 
-local function PlaySound(id, vol)
-	pcall(function()
-		local s = Instance.new("Sound")
-		s.SoundId = id or "rbxassetid://6895079853"
-		s.Volume = vol or 0.45
-		s.Parent = SoundService
-		s:Play()
-		s.Ended:Connect(function() s:Destroy() end)
-	end)
+    loadExternalMacros()
+
+    -- Nút Macro hình tròn nổi bên ngoài menu
+    local MacroCircleBtn = createCircleBtn("CapriMacroCircleBtn", "MACRO", _G.MacroCircleBtnPos, Color3.fromRGB(0, 255, 136), 9)
+    MacroCircleBtn.Size = UDim2.fromOffset(52, 52)
+    MacroCircleBtn.Visible = _G.MacroCircle_Active
+    makeDraggable(MacroCircleBtn)
+
+    local function updateMacroCircleVisual(running)
+        if not MacroCircleBtn then return end
+        if running then
+            MacroCircleBtn.Text = "RUN"
+            MacroCircleBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 105)
+            MacroCircleBtn.BackgroundTransparency = 0.15
+        else
+            MacroCircleBtn.Text = "MACRO"
+            MacroCircleBtn.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+            MacroCircleBtn.BackgroundTransparency = 0.25
+        end
+    end
+
+    local isRunningMacro = false
+    local macroThread = nil
+    local macroCamConn = nil
+
+    local function stopMacroCamLock()
+        if macroCamConn then
+            macroCamConn:Disconnect()
+            macroCamConn = nil
+        end
+    end
+
+    local function getMacroTargetHRP()
+        local char = LocalPlayer.Character
+        local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+        if not myRoot then return nil end
+
+        local bestPart, bestDist = nil, 600
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character then
+                local valid = (getgenv().CapriIsValidPlayerTarget == nil) or getgenv().CapriIsValidPlayerTarget(plr)
+                if valid then
+                    local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                    local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                    if hrp and hum and hum.Health > 0 then
+                        local d = (hrp.Position - myRoot.Position).Magnitude
+                        if d < bestDist then
+                            bestDist, bestPart = d, hrp
+                        end
+                    end
+                end
+            end
+        end
+        if bestPart then return bestPart end
+
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, npc in ipairs(enemies:GetChildren()) do
+                local hrp = npc:FindFirstChild("HumanoidRootPart")
+                local hum = npc:FindFirstChildOfClass("Humanoid")
+                if hrp and hum and hum.Health > 0 then
+                    local d = (hrp.Position - myRoot.Position).Magnitude
+                    if d < bestDist then
+                        bestDist, bestPart = d, hrp
+                    end
+                end
+            end
+        end
+        return bestPart
+    end
+
+    local function startMacroCamLock()
+        stopMacroCamLock()
+        macroCamConn = RunService.RenderStepped:Connect(function()
+            local targetHRP = getMacroTargetHRP()
+            if Camera and targetHRP and targetHRP.Parent then
+                local curPos = Camera.CFrame.Position
+                local goalCF = CFrame.lookAt(curPos, targetHRP.Position)
+                Camera.CFrame = Camera.CFrame:Lerp(goalCF, math.clamp(tonumber(_G.Smoothness) or 0.35, 0.05, 1))
+            end
+        end)
+    end
+
+    local function equipMacroWeapon(weaponType)
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not char or not hum or hum.Health <= 0 then return nil end
+
+        local tipMap = {
+            Melee = "Melee",
+            Sword = "Sword",
+            Fruit = "Blox Fruit",
+            Gun   = "Gun",
+        }
+        local targetTip = tipMap[weaponType]
+        local equipped = char:FindFirstChildOfClass("Tool")
+        if equipped and (not targetTip or equipped.ToolTip == targetTip) then
+            return equipped
+        end
+
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        if backpack and targetTip then
+            for _, tool in ipairs(backpack:GetChildren()) do
+                if tool:IsA("Tool") and tool.ToolTip == targetTip then
+                    pcall(function() hum:EquipTool(tool) end)
+                    local deadline = os.clock() + 0.35
+                    while os.clock() < deadline do
+                        equipped = char:FindFirstChildOfClass("Tool")
+                        if equipped == tool then break end
+                        RunService.Heartbeat:Wait()
+                    end
+                    return char:FindFirstChildOfClass("Tool")
+                end
+            end
+        end
+        return char:FindFirstChildOfClass("Tool")
+    end
+
+    local function castMacroKey(keyStr, holdSec)
+        local keyCode = Enum.KeyCode[tostring(keyStr or "Z"):upper()]
+        if not keyCode then return end
+        if getgenv().CapriMarkCombat then getgenv().CapriMarkCombat() end
+
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
+        end)
+
+        local holdTime = math.max(0.03, tonumber(holdSec) or 0)
+        task.wait(holdTime)
+
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
+        end)
+        task.wait(0.04)
+    end
+
+    local function snapshotSequence(steps)
+        local seq = {}
+        for _, st in ipairs(steps) do
+            if type(st) == "table" and st.Enabled ~= false then
+                table.insert(seq, {
+                    Weapon  = st.Weapon or "Melee",
+                    Key     = st.Key or "Z",
+                    LockCam = (st.LockCam == true),
+                    Hold    = tonumber(st.Hold) or 0,
+                    Time    = tonumber(st.Time) or 0.25,
+                })
+            end
+        end
+        return seq
+    end
+
+    local function stopMacroSequence()
+        isRunningMacro = false
+        stopMacroCamLock()
+        if macroThread then
+            pcall(task.cancel, macroThread)
+            macroThread = nil
+        end
+        updateMacroCircleVisual(false)
+    end
+
+    local function runMacroSequence()
+        if isRunningMacro then
+            stopMacroSequence()
+            return
+        end
+
+        local queue = snapshotSequence(_G.MacroSteps)
+        if #queue == 0 then return end
+
+        isRunningMacro = true
+        updateMacroCircleVisual(true)
+
+        macroThread = task.spawn(function()
+            for idx = 1, #queue do
+                if not isRunningMacro then break end
+                local step = queue[idx]
+
+                -- Chỉ bật lock camera ở đúng chiêu bật LockCam; chiêu khác tắt lock để camera bình thường
+                if step.LockCam then
+                    startMacroCamLock()
+                else
+                    stopMacroCamLock()
+                end
+
+                pcall(equipMacroWeapon, step.Weapon)
+                castMacroKey(step.Key, step.Hold)
+
+                -- Luôn nhả lock camera ngay khi kết thúc lượt chiêu này
+                stopMacroCamLock()
+
+                -- Chờ độ trễ rồi chuyển sang chiêu tiếp theo trong chuỗi
+                if idx < #queue and step.Time > 0 then
+                    local untilTime = os.clock() + step.Time
+                    while isRunningMacro and os.clock() < untilTime do
+                        task.wait(0.02)
+                    end
+                end
+            end
+
+            stopMacroCamLock()
+            isRunningMacro = false
+            macroThread = nil
+            updateMacroCircleVisual(false)
+        end)
+    end
+
+    MacroCircleBtn.MouseButton1Click:Connect(function()
+        PlayCapriSound(CapriSounds.FeatureOn, 0.8, 0.08)
+        runMacroSequence()
+    end)
+
+    -- Tab "Nút": Bật/tắt nút Macro hình tròn nổi
+    if Tabs.Utility then
+        uiControls.MacroCircle_Active = Tabs.Utility:Toggle({
+            Title = "Nút Macro hình tròn",
+            Value = _G.MacroCircle_Active == true,
+            Callback = Bind("MacroCircle_Active", function(v)
+                _G.MacroCircle_Active = (v == true)
+                MacroCircleBtn.Visible = _G.MacroCircle_Active
+            end),
+        })
+    end
+
+    -- Tab "Macro": Tạo Skill Key, Đặt tên, Lưu, Chọn & Chạy chuỗi
+    if Tabs.Macro then
+        local savedDrop = nil
+
+        local function getSavedMacroNames()
+            local names = {}
+            for k in pairs(_G.SavedMacros) do
+                table.insert(names, k)
+            end
+            table.sort(names)
+            return names
+        end
+
+        Tabs.Macro:Section({ Title = "Quản lý Macro" })
+
+        Tabs.Macro:Input({
+            Title = "Đặt tên Macro",
+            Value = tostring(_G.MacroName or "Combo 1"),
+            Callback = function(v)
+                if tostring(v or ""):gsub("%s+", "") ~= "" then
+                    _G.MacroName = tostring(v)
+                end
+            end,
+        })
+
+        savedDrop = Tabs.Macro:Dropdown({
+            Title = "Chọn Macro",
+            Values = getSavedMacroNames(),
+            Value = _G.SelectedMacro or "",
+            Callback = function(selected)
+                if selected and selected ~= "" and type(_G.SavedMacros[selected]) == "table" then
+                    _G.SelectedMacro = selected
+                    _G.MacroName = selected
+                    _G.MacroSteps = HttpService:JSONDecode(HttpService:JSONEncode(_G.SavedMacros[selected]))
+                    saveAllMacroData()
+                    if renderSkillSections then renderSkillSections() end
+                    notifyCapri("Macro", "Đã chọn: " .. tostring(selected), 2)
+                end
+            end,
+        })
+
+        Tabs.Macro:Button({
+            Title = "Lưu Macro",
+            Callback = function()
+                local name = tostring(_G.MacroName or "Combo 1")
+                _G.SavedMacros[name] = HttpService:JSONDecode(HttpService:JSONEncode(_G.MacroSteps))
+                _G.SelectedMacro = name
+                saveAllMacroData()
+                if savedDrop and savedDrop.Refresh then
+                    pcall(function() savedDrop:Refresh(getSavedMacroNames(), true) end)
+                end
+                notifyCapri("Macro", "Đã lưu: " .. name, 2)
+            end,
+        })
+
+        Tabs.Macro:Button({
+            Title = "Chạy chuỗi Skill Key",
+            Callback = function()
+                runMacroSequence()
+            end,
+        })
+
+        Tabs.Macro:Section({ Title = "Skill Key Combo" })
+
+        local addSkillBtn = Tabs.Macro:Button({
+            Title = "+ Tạo Skill Key",
+            Callback = function()
+                table.insert(_G.MacroSteps, {
+                    Weapon   = "Melee",
+                    Key      = "Z",
+                    LockCam  = false,
+                    Hold     = 0,
+                    Time     = 0.25,
+                    Enabled  = true,
+                    Expanded = true,
+                })
+                saveAllMacroData()
+                if renderSkillSections then renderSkillSections() end
+            end,
+        })
+
+        local sectionRefs = {}
+
+        local function clearSkillSections()
+            for _, ref in ipairs(sectionRefs) do
+                pcall(function()
+                    if ref.sec and ref.sec.Destroy then ref.sec:Destroy() end
+                end)
+            end
+            sectionRefs = {}
+        end
+
+        renderSkillSections = function()
+            clearSkillSections()
+            for idx, step in ipairs(_G.MacroSteps) do
+                if type(step.Enabled) == "nil" then step.Enabled = true end
+                step.Weapon = WeaponKeys[step.Weapon] and step.Weapon or "Melee"
+                if not table.find(WeaponKeys[step.Weapon], step.Key) then
+                    step.Key = WeaponKeys[step.Weapon][1]
+                end
+
+                local sec = Tabs.Macro:Section({
+                    Title = string.format("#%d • %s [%s]", idx, step.Weapon, step.Key),
+                })
+                table.insert(sectionRefs, { sec = sec })
+
+                local keyDrop = nil
+                sec:Dropdown({
+                    Title = "Vũ khí",
+                    Values = WeaponOrder,
+                    Value = step.Weapon,
+                    Callback = function(w)
+                        step.Weapon = w
+                        step.Key = WeaponKeys[w][1]
+                        if keyDrop and keyDrop.Refresh then
+                            pcall(function() keyDrop:Refresh(WeaponKeys[w], true) end)
+                        end
+                        saveAllMacroData()
+                    end,
+                })
+
+                keyDrop = sec:Dropdown({
+                    Title = "Phím chiêu",
+                    Values = WeaponKeys[step.Weapon],
+                    Value = step.Key,
+                    Callback = function(k)
+                        step.Key = k
+                        saveAllMacroData()
+                    end,
+                })
+
+                sec:Toggle({
+                    Title = "Lock Camera",
+                    Value = step.LockCam == true,
+                    Callback = function(v)
+                        step.LockCam = (v == true)
+                        saveAllMacroData()
+                    end,
+                })
+
+                sec:Slider({
+                    Title = "Hold (Giữ chiêu - giây)",
+                    Step = 0.05,
+                    Value = { Min = 0, Max = 2.5, Default = tonumber(step.Hold) or 0 },
+                    Callback = function(v)
+                        step.Hold = tonumber(v) or 0
+                        saveAllMacroData()
+                    end,
+                })
+
+                sec:Slider({
+                    Title = "Time (Độ trễ chuyển chiêu - giây)",
+                    Step = 0.05,
+                    Value = { Min = 0, Max = 3, Default = tonumber(step.Time) or 0.25 },
+                    Callback = function(v)
+                        step.Time = tonumber(v) or 0.25
+                        saveAllMacroData()
+                    end,
+                })
+
+                sec:Button({
+                    Title = "Xóa Skill Key #" .. tostring(idx),
+                    Callback = function()
+                        table.remove(_G.MacroSteps, idx)
+                        saveAllMacroData()
+                        renderSkillSections()
+                    end,
+                })
+            end
+        end
+
+        renderSkillSections()
+        _G.CapriRefreshMacroUI = function()
+            if savedDrop and savedDrop.Refresh then
+                pcall(function() savedDrop:Refresh(getSavedMacroNames(), true) end)
+            end
+            renderSkillSections()
+        end
+    end
+
+    getgenv().CapriMacroCircleBtn = MacroCircleBtn
+    getgenv().CapriRunMacro = runMacroSequence
+    getgenv().CapriStopMacro = stopMacroSequence
 end
-
-local SavedMacros = {}
-
-local function LoadMacrosFromDisk()
-	if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile(SAVE_FILE) then
-		local ok, decoded = pcall(function()
-			return HttpService:JSONDecode(readfile(SAVE_FILE))
-		end)
-		if ok and type(decoded) == "table" then
-			SavedMacros = decoded
-		end
-	end
-end
-
-local function SaveMacrosToDisk()
-	if typeof(writefile) == "function" then
-		pcall(function()
-			writefile(SAVE_FILE, HttpService:JSONEncode(SavedMacros))
-		end)
-	end
-end
-
-LoadMacrosFromDisk()
-
-local function MakeDraggable(dragHandle, targetFrame)
-	local dragging, dragInput, dragStart, startPos
-	dragHandle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = targetFrame.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
-		end
-	end)
-	dragHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local delta = input.Position - dragStart
-			targetFrame.Position = UDim2.new(
-				startPos.X.Scale, startPos.X.Offset + delta.X,
-				startPos.Y.Scale, startPos.Y.Offset + delta.Y
-			)
-		end
-	end)
-end
-
-local function GetNearestTargetHRP()
-	local char = LocalPlayer.Character
-	local myHRP = char and char:FindFirstChild("HumanoidRootPart")
-	if not myHRP then return nil end
-
-	local bestHRP, bestDist = nil, 600
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer and plr.Character then
-			local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			if hrp and hum and hum.Health > 0 then
-				local dist = (hrp.Position - myHRP.Position).Magnitude
-				if dist < bestDist then
-					bestDist = dist
-					bestHRP = hrp
-				end
-			end
-		end
-	end
-
-	if bestHRP then return bestHRP end
-
-	local enemies = Workspace:FindFirstChild("Enemies")
-	if enemies then
-		for _, npc in ipairs(enemies:GetChildren()) do
-			local hrp = npc:FindFirstChild("HumanoidRootPart")
-			local hum = npc:FindFirstChildOfClass("Humanoid")
-			if hrp and hum and hum.Health > 0 then
-				local dist = (hrp.Position - myHRP.Position).Magnitude
-				if dist < bestDist then
-					bestDist = dist
-					bestHRP = hrp
-				end
-			end
-		end
-	end
-
-	return bestHRP
-end
-
-local function EquipWeaponType(weaponType)
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not char or not hum or hum.Health <= 0 then return nil end
-
-	local tipMap = {
-		Melee = "Melee",
-		Sword = "Sword",
-		Fruit = "Blox Fruit",
-		Gun   = "Gun"
-	}
-	local targetTip = tipMap[weaponType]
-
-	local equipped = char:FindFirstChildOfClass("Tool")
-	if equipped and (not targetTip or equipped.ToolTip == targetTip) then
-		return equipped
-	end
-
-	local backpack = LocalPlayer:FindFirstChild("Backpack")
-	if backpack and targetTip then
-		for _, tool in ipairs(backpack:GetChildren()) do
-			if tool:IsA("Tool") and tool.ToolTip == targetTip then
-				pcall(function() hum:EquipTool(tool) end)
-				local deadline = os.clock() + 0.35
-				while os.clock() < deadline do
-					equipped = char:FindFirstChildOfClass("Tool")
-					if equipped == tool then break end
-					RunService.Heartbeat:Wait()
-				end
-				return char:FindFirstChildOfClass("Tool")
-			end
-		end
-	end
-
-	return char:FindFirstChildOfClass("Tool")
-end
-
-local function CastSkillKey(keyStr, holdDuration)
-	local keyCode = Enum.KeyCode[tostring(keyStr or "Z"):upper()]
-	if not keyCode then return end
-
-	pcall(function()
-		VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-	end)
-
-	local holdTime = math.max(0.03, tonumber(holdDuration) or 0)
-	task.wait(holdTime)
-
-	pcall(function()
-		VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-	end)
-	task.wait(0.03)
-end
-
-local SkillSteps = {}
-local IsRunningMacro = false
-local CurrentMacroName = "Combo 1"
-local SelectedMacroName = nil
-local CamLockConn = nil
-local MacroRunnerThread = nil
-
-local function StopCamLock()
-	if CamLockConn then
-		CamLockConn:Disconnect()
-		CamLockConn = nil
-	end
-end
-
-local function StartCamLock()
-	StopCamLock()
-	CamLockConn = RunService.RenderStepped:Connect(function()
-		local cam = Workspace.CurrentCamera
-		local targetHRP = GetNearestTargetHRP()
-		if cam and targetHRP then
-			cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetHRP.Position)
-		end
-	end)
-end
-
-local UpdateMacroCircleVisual
-
-local function SnapshotComboQueue(steps)
-	local queue = {}
-	for _, step in ipairs(steps) do
-		if type(step) == "table" and step.Enabled ~= false then
-			table.insert(queue, {
-				Weapon  = step.Weapon or "Melee",
-				Key     = step.Key or "Z",
-				LockCam = step.LockCam == true,
-				Hold    = tonumber(step.Hold) or 0,
-				Time    = tonumber(step.Time) or 0.25,
-			})
-		end
-	end
-	return queue
-end
-
-local function StopMacroCombo()
-	IsRunningMacro = false
-	StopCamLock()
-	if MacroRunnerThread then
-		pcall(task.cancel, MacroRunnerThread)
-		MacroRunnerThread = nil
-	end
-	if UpdateMacroCircleVisual then
-		UpdateMacroCircleVisual(false)
-	end
-end
-
-local function ExecuteMacroCombo()
-	if IsRunningMacro then
-		StopMacroCombo()
-		return
-	end
-
-	local queue = SnapshotComboQueue(SkillSteps)
-	if #queue == 0 then return end
-
-	IsRunningMacro = true
-	if UpdateMacroCircleVisual then UpdateMacroCircleVisual(true) end
-
-	MacroRunnerThread = task.spawn(function()
-		for i = 1, #queue do
-			if not IsRunningMacro then break end
-			local step = queue[i]
-
-			-- Chỉ bật lock camera khi bước này có bật LockCam; các bước khác tắt lock để camera bình thường
-			if step.LockCam then
-				StartCamLock()
-			else
-				StopCamLock()
-			end
-
-			pcall(EquipWeaponType, step.Weapon)
-			CastSkillKey(step.Key, step.Hold)
-
-			-- Tắt lock ngay sau khi tung chiêu xong để không ảnh hưởng bước không bật LockCam
-			StopCamLock()
-
-			if i < #queue and step.Time > 0 then
-				local waitUntil = os.clock() + step.Time
-				while IsRunningMacro and os.clock() < waitUntil do
-					task.wait(0.02)
-				end
-			end
-		end
-
-		StopCamLock()
-		IsRunningMacro = false
-		MacroRunnerThread = nil
-		if UpdateMacroCircleVisual then UpdateMacroCircleVisual(false) end
-	end)
-end
-
-function CapriMacro.Mount(options)
-	options = options or {}
-	local targetGui = options.ParentGui or PlayerGui
-	local accentColor = options.ThemeColor or Color3.fromRGB(0, 235, 135)
-	local activeBtnColor = options.ActiveColor or Color3.fromRGB(0, 165, 98)
-
-	for _, name in ipairs({ "CapriMacroHub", "CapriMacroCircleBtn" }) do
-		local old = targetGui:FindFirstChild(name) or PlayerGui:FindFirstChild(name)
-		if old then old:Destroy() end
-	end
-
-	-- Nút tròn MACRO nổi để chạy/dừng chuỗi combo nhanh
-	local CircleGui = Instance.new("ScreenGui")
-	CircleGui.Name = "CapriMacroCircleBtn"
-	CircleGui.ResetOnSpawn = false
-	CircleGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	CircleGui.Parent = targetGui
-
-	local CircleBtn = Instance.new("TextButton")
-	CircleBtn.Name = "MacroCircle"
-	CircleBtn.Size = UDim2.fromOffset(64, 64)
-	CircleBtn.Position = UDim2.new(0.08, 0, 0.35, 0)
-	CircleBtn.BackgroundColor3 = Color3.fromRGB(16, 18, 25)
-	CircleBtn.Text = "MACRO"
-	CircleBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
-	CircleBtn.Font = Enum.Font.GothamBold
-	CircleBtn.TextSize = 12
-	CircleBtn.Visible = false
-	CircleBtn.AutoButtonColor = false
-	CircleBtn.Parent = CircleGui
-
-	Instance.new("UICorner", CircleBtn).CornerRadius = UDim.new(1, 0)
-
-	local CircleStroke = Instance.new("UIStroke")
-	CircleStroke.Color = accentColor
-	CircleStroke.Thickness = 2.4
-	CircleStroke.Parent = CircleBtn
-
-	MakeDraggable(CircleBtn, CircleBtn)
-
-	UpdateMacroCircleVisual = function(running)
-		if running then
-			CircleBtn.Text = "RUN..."
-			CircleBtn.BackgroundColor3 = Color3.fromRGB(20, 95, 62)
-			CircleStroke.Color = Color3.fromRGB(255, 200, 60)
-		else
-			CircleBtn.Text = "MACRO"
-			CircleBtn.BackgroundColor3 = Color3.fromRGB(16, 18, 25)
-			CircleStroke.Color = accentColor
-		end
-	end
-
-	CircleBtn.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6042053626", 0.5)
-		ExecuteMacroCombo()
-	end)
-
-	-- Cửa sổ Macro hiện đại
-	local MainGui = Instance.new("ScreenGui")
-	MainGui.Name = "CapriMacroHub"
-	MainGui.ResetOnSpawn = false
-	MainGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	MainGui.Parent = targetGui
-
-	-- Nút mở/đóng menu nổi luôn thao tác được
-	local ToggleMenuPill = Instance.new("TextButton")
-	ToggleMenuPill.Name = "MenuTogglePill"
-	ToggleMenuPill.Size = UDim2.fromOffset(108, 32)
-	ToggleMenuPill.Position = UDim2.new(0.5, -54, 0.03, 0)
-	ToggleMenuPill.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
-	ToggleMenuPill.Text = "CAPRI MACRO"
-	ToggleMenuPill.TextColor3 = accentColor
-	ToggleMenuPill.Font = Enum.Font.GothamBold
-	ToggleMenuPill.TextSize = 11
-	ToggleMenuPill.Parent = MainGui
-	Instance.new("UICorner", ToggleMenuPill).CornerRadius = UDim.new(1, 0)
-
-	local PillStroke = Instance.new("UIStroke")
-	PillStroke.Color = accentColor
-	PillStroke.Thickness = 1.4
-	PillStroke.Parent = ToggleMenuPill
-	MakeDraggable(ToggleMenuPill, ToggleMenuPill)
-
-	local FULL_SIZE = UDim2.fromOffset(476, 336)
-	local COLLAPSED_SIZE = UDim2.fromOffset(476, 40)
-	local isCollapsed = false
-
-	local Window = Instance.new("Frame")
-	Window.Name = "Window"
-	Window.Size = FULL_SIZE
-	Window.Position = options.Position or UDim2.new(0.5, -238, 0.5, -168)
-	Window.BackgroundColor3 = Color3.fromRGB(17, 19, 26)
-	Window.BorderSizePixel = 0
-	Window.ClipsDescendants = true
-	Window.Visible = options.StartVisible ~= false
-	Window.Parent = MainGui
-
-	Instance.new("UICorner", Window).CornerRadius = UDim.new(0, 14)
-
-	local WinStroke = Instance.new("UIStroke")
-	WinStroke.Color = Color3.fromRGB(52, 58, 76)
-	WinStroke.Thickness = 1.4
-	WinStroke.Parent = Window
-
-	local function SetWindowVisible(vis)
-		Window.Visible = vis
-		ToggleMenuPill.Text = vis and "ẨN MENU" or "MỞ MACRO"
-	end
-
-	ToggleMenuPill.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6895079853", 0.35)
-		SetWindowVisible(not Window.Visible)
-	end)
-
-	local TopBar = Instance.new("Frame")
-	TopBar.Size = UDim2.new(1, 0, 0, 40)
-	TopBar.BackgroundColor3 = Color3.fromRGB(23, 26, 35)
-	TopBar.BorderSizePixel = 0
-	TopBar.Parent = Window
-
-	Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 14)
-	MakeDraggable(TopBar, Window)
-
-	local AccentDot = Instance.new("Frame")
-	AccentDot.Size = UDim2.fromOffset(8, 8)
-	AccentDot.Position = UDim2.new(0, 14, 0.5, -4)
-	AccentDot.BackgroundColor3 = accentColor
-	AccentDot.BorderSizePixel = 0
-	AccentDot.Parent = TopBar
-	Instance.new("UICorner", AccentDot).CornerRadius = UDim.new(1, 0)
-
-	local HeaderTitle = Instance.new("TextLabel")
-	HeaderTitle.Size = UDim2.new(1, -100, 1, 0)
-	HeaderTitle.Position = UDim2.fromOffset(28, 0)
-	HeaderTitle.BackgroundTransparency = 1
-	HeaderTitle.Text = options.Title or "Capri Hub • Macro Studio"
-	HeaderTitle.TextColor3 = Color3.fromRGB(244, 247, 255)
-	HeaderTitle.Font = Enum.Font.GothamBold
-	HeaderTitle.TextSize = 14
-	HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
-	HeaderTitle.Parent = TopBar
-
-	local CollapseBtn = Instance.new("TextButton")
-	CollapseBtn.Size = UDim2.fromOffset(26, 26)
-	CollapseBtn.Position = UDim2.new(1, -64, 0.5, -13)
-	CollapseBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 54)
-	CollapseBtn.Text = "—"
-	CollapseBtn.TextColor3 = Color3.fromRGB(220, 226, 242)
-	CollapseBtn.Font = Enum.Font.GothamBold
-	CollapseBtn.TextSize = 12
-	CollapseBtn.Parent = TopBar
-	Instance.new("UICorner", CollapseBtn).CornerRadius = UDim.new(0, 7)
-
-	local CloseBtn = Instance.new("TextButton")
-	CloseBtn.Size = UDim2.fromOffset(26, 26)
-	CloseBtn.Position = UDim2.new(1, -33, 0.5, -13)
-	CloseBtn.BackgroundColor3 = Color3.fromRGB(54, 28, 36)
-	CloseBtn.Text = "✕"
-	CloseBtn.TextColor3 = Color3.fromRGB(255, 105, 120)
-	CloseBtn.Font = Enum.Font.GothamBold
-	CloseBtn.TextSize = 12
-	CloseBtn.Parent = TopBar
-	Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 7)
-
-	local BodyContainer = Instance.new("Frame")
-	BodyContainer.Size = UDim2.new(1, 0, 1, -40)
-	BodyContainer.Position = UDim2.fromOffset(0, 40)
-	BodyContainer.BackgroundTransparency = 1
-	BodyContainer.Parent = Window
-
-	CollapseBtn.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6895079853", 0.35)
-		isCollapsed = not isCollapsed
-		BodyContainer.Visible = not isCollapsed
-		Window.Size = isCollapsed and COLLAPSED_SIZE or FULL_SIZE
-		CollapseBtn.Text = isCollapsed and "+" or "—"
-	end)
-
-	CloseBtn.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6895079853", 0.35)
-		SetWindowVisible(false)
-	end)
-
-	local Sidebar = Instance.new("Frame")
-	Sidebar.Size = UDim2.new(0, 118, 1, -12)
-	Sidebar.Position = UDim2.fromOffset(8, 6)
-	Sidebar.BackgroundColor3 = Color3.fromRGB(22, 25, 34)
-	Sidebar.BorderSizePixel = 0
-	Sidebar.Parent = BodyContainer
-	Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 11)
-
-	local SideLayout = Instance.new("UIListLayout")
-	SideLayout.Padding = UDim.new(0, 6)
-	SideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	SideLayout.Parent = Sidebar
-
-	local SidePad = Instance.new("UIPadding")
-	SidePad.PaddingTop = UDim.new(0, 8)
-	SidePad.Parent = Sidebar
-
-	local ContentHolder = Instance.new("Frame")
-	ContentHolder.Size = UDim2.new(1, -140, 1, -12)
-	ContentHolder.Position = UDim2.fromOffset(132, 6)
-	ContentHolder.BackgroundTransparency = 1
-	ContentHolder.Parent = BodyContainer
-
-	local Tab1Page = Instance.new("Frame")
-	Tab1Page.Size = UDim2.fromScale(1, 1)
-	Tab1Page.BackgroundTransparency = 1
-	Tab1Page.Visible = true
-	Tab1Page.Parent = ContentHolder
-
-	local Tab2Page = Instance.new("ScrollingFrame")
-	Tab2Page.Size = UDim2.fromScale(1, 1)
-	Tab2Page.BackgroundTransparency = 1
-	Tab2Page.BorderSizePixel = 0
-	Tab2Page.ScrollBarThickness = 4
-	Tab2Page.ScrollBarImageColor3 = accentColor
-	Tab2Page.CanvasSize = UDim2.new(0, 0, 0, 0)
-	Tab2Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	Tab2Page.Visible = false
-	Tab2Page.Parent = ContentHolder
-
-	local Tab2Layout = Instance.new("UIListLayout")
-	Tab2Layout.Padding = UDim.new(0, 8)
-	Tab2Layout.SortOrder = Enum.SortOrder.LayoutOrder
-	Tab2Layout.Parent = Tab2Page
-
-	local Tab2Pad = Instance.new("UIPadding")
-	Tab2Pad.PaddingRight = UDim.new(0, 6)
-	Tab2Pad.PaddingBottom = UDim.new(0, 12)
-	Tab2Pad.Parent = Tab2Page
-
-	local function CreateTabButton(text, onClick)
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, -14, 0, 36)
-		btn.BackgroundColor3 = Color3.fromRGB(31, 35, 47)
-		btn.Text = text
-		btn.TextColor3 = Color3.fromRGB(205, 214, 232)
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 12
-		btn.Parent = Sidebar
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-		btn.MouseButton1Click:Connect(function()
-			PlaySound("rbxassetid://6895079853", 0.35)
-			onClick()
-		end)
-		return btn
-	end
-
-	local Tab1Btn, Tab2Btn
-	Tab1Btn = CreateTabButton("Nút", function()
-		Tab1Page.Visible = true
-		Tab2Page.Visible = false
-		Tab1Btn.BackgroundColor3 = activeBtnColor
-		Tab1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		Tab2Btn.BackgroundColor3 = Color3.fromRGB(31, 35, 47)
-		Tab2Btn.TextColor3 = Color3.fromRGB(205, 214, 232)
-	end)
-
-	Tab2Btn = CreateTabButton("Macro", function()
-		Tab1Page.Visible = false
-		Tab2Page.Visible = true
-		Tab2Btn.BackgroundColor3 = activeBtnColor
-		Tab2Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		Tab1Btn.BackgroundColor3 = Color3.fromRGB(31, 35, 47)
-		Tab1Btn.TextColor3 = Color3.fromRGB(205, 214, 232)
-	end)
-
-	Tab1Btn.BackgroundColor3 = activeBtnColor
-	Tab1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-
-	-- Tab 1: Nút Macro hình tròn & chạy chuỗi
-	local CircleToggleCard = Instance.new("Frame")
-	CircleToggleCard.Size = UDim2.new(1, 0, 0, 58)
-	CircleToggleCard.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
-	CircleToggleCard.Parent = Tab1Page
-	Instance.new("UICorner", CircleToggleCard).CornerRadius = UDim.new(0, 11)
-	local CardStroke1 = Instance.new("UIStroke")
-	CardStroke1.Color = Color3.fromRGB(42, 47, 62)
-	CardStroke1.Thickness = 1
-	CardStroke1.Parent = CircleToggleCard
-
-	local CircleCardLabel = Instance.new("TextLabel")
-	CircleCardLabel.Size = UDim2.new(1, -84, 1, 0)
-	CircleCardLabel.Position = UDim2.fromOffset(14, 0)
-	CircleCardLabel.BackgroundTransparency = 1
-	CircleCardLabel.Text = "Nút Macro Hình Tròn"
-	CircleCardLabel.TextColor3 = Color3.fromRGB(242, 246, 255)
-	CircleCardLabel.Font = Enum.Font.GothamBold
-	CircleCardLabel.TextSize = 13
-	CircleCardLabel.TextXAlignment = Enum.TextXAlignment.Left
-	CircleCardLabel.Parent = CircleToggleCard
-
-	local CircleSwitch = Instance.new("TextButton")
-	CircleSwitch.Size = UDim2.fromOffset(54, 28)
-	CircleSwitch.Position = UDim2.new(1, -66, 0.5, -14)
-	CircleSwitch.BackgroundColor3 = Color3.fromRGB(52, 57, 72)
-	CircleSwitch.Text = "OFF"
-	CircleSwitch.TextColor3 = Color3.fromRGB(255, 255, 255)
-	CircleSwitch.Font = Enum.Font.GothamBold
-	CircleSwitch.TextSize = 11
-	CircleSwitch.Parent = CircleToggleCard
-	Instance.new("UICorner", CircleSwitch).CornerRadius = UDim.new(1, 0)
-
-	CircleSwitch.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6042053626", 0.45)
-		CircleBtn.Visible = not CircleBtn.Visible
-		CircleSwitch.Text = CircleBtn.Visible and "ON" or "OFF"
-		CircleSwitch.BackgroundColor3 = CircleBtn.Visible and activeBtnColor or Color3.fromRGB(52, 57, 72)
-	end)
-
-	local RunSeqCard = Instance.new("Frame")
-	RunSeqCard.Size = UDim2.new(1, 0, 0, 58)
-	RunSeqCard.Position = UDim2.fromOffset(0, 68)
-	RunSeqCard.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
-	RunSeqCard.Parent = Tab1Page
-	Instance.new("UICorner", RunSeqCard).CornerRadius = UDim.new(0, 11)
-	local CardStroke2 = Instance.new("UIStroke")
-	CardStroke2.Color = Color3.fromRGB(42, 47, 62)
-	CardStroke2.Thickness = 1
-	CardStroke2.Parent = RunSeqCard
-
-	local RunSeqBtn = Instance.new("TextButton")
-	RunSeqBtn.Size = UDim2.new(1, -20, 0, 38)
-	RunSeqBtn.Position = UDim2.fromOffset(10, 10)
-	RunSeqBtn.BackgroundColor3 = activeBtnColor
-	RunSeqBtn.Text = "Chạy Chuỗi Skill Key"
-	RunSeqBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	RunSeqBtn.Font = Enum.Font.GothamBold
-	RunSeqBtn.TextSize = 12
-	RunSeqBtn.Parent = RunSeqCard
-	Instance.new("UICorner", RunSeqBtn).CornerRadius = UDim.new(0, 8)
-	RunSeqBtn.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6042053626", 0.45)
-		ExecuteMacroCombo()
-	end)
-
-	-- Helper Slider
-	local function CreateSlider(parent, titleText, minVal, maxVal, defaultVal, callback)
-		local holder = Instance.new("Frame")
-		holder.Size = UDim2.new(1, 0, 0, 40)
-		holder.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
-		holder.Parent = parent
-		Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 8)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -16, 0, 18)
-		lbl.Position = UDim2.fromOffset(8, 2)
-		lbl.BackgroundTransparency = 1
-		lbl.Text = string.format("%s: %.2fs", titleText, defaultVal)
-		lbl.TextColor3 = Color3.fromRGB(220, 226, 240)
-		lbl.Font = Enum.Font.GothamMedium
-		lbl.TextSize = 11
-		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.Parent = holder
-
-		local bar = Instance.new("Frame")
-		bar.Size = UDim2.new(1, -16, 0, 8)
-		bar.Position = UDim2.new(0, 8, 0, 24)
-		bar.BackgroundColor3 = Color3.fromRGB(42, 46, 60)
-		bar.Parent = holder
-		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-
-		local fill = Instance.new("Frame")
-		local initRatio = math.clamp((defaultVal - minVal) / (maxVal - minVal), 0, 1)
-		fill.Size = UDim2.new(initRatio, 0, 1, 0)
-		fill.BackgroundColor3 = accentColor
-		fill.Parent = bar
-		Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-
-		local draggingSlider = false
-		local function UpdateFromX(xPos)
-			local ratio = math.clamp((xPos - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-			local val = math.floor((minVal + (maxVal - minVal) * ratio) * 100 + 0.5) / 100
-			fill.Size = UDim2.new(ratio, 0, 1, 0)
-			lbl.Text = string.format("%s: %.2fs", titleText, val)
-			callback(val)
-		end
-
-		bar.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				draggingSlider = true
-				UpdateFromX(input.Position.X)
-			end
-		end)
-		UserInputService.InputChanged:Connect(function(input)
-			if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-				UpdateFromX(input.Position.X)
-			end
-		end)
-		UserInputService.InputEnded:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				draggingSlider = false
-			end
-		end)
-	end
-
-	-- Tab 2: Quản lý Macro & Skill Key
-	local SkillListHolder = Instance.new("Frame")
-	SkillListHolder.Size = UDim2.new(1, 0, 0, 0)
-	SkillListHolder.AutomaticSize = Enum.AutomaticSize.Y
-	SkillListHolder.BackgroundTransparency = 1
-	SkillListHolder.LayoutOrder = 3
-	SkillListHolder.Parent = Tab2Page
-
-	local SkillListLayout = Instance.new("UIListLayout")
-	SkillListLayout.Padding = UDim.new(0, 8)
-	SkillListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	SkillListLayout.Parent = SkillListHolder
-
-	local RebuildSkillCards
-
-	local ConfigCard = Instance.new("Frame")
-	ConfigCard.Size = UDim2.new(1, 0, 0, 122)
-	ConfigCard.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
-	ConfigCard.LayoutOrder = 1
-	ConfigCard.Parent = Tab2Page
-	Instance.new("UICorner", ConfigCard).CornerRadius = UDim.new(0, 11)
-	local ConfigStroke = Instance.new("UIStroke")
-	ConfigStroke.Color = Color3.fromRGB(42, 47, 62)
-	ConfigStroke.Thickness = 1
-	ConfigStroke.Parent = ConfigCard
-
-	local NameBox = Instance.new("TextBox")
-	NameBox.Size = UDim2.new(1, -16, 0, 30)
-	NameBox.Position = UDim2.fromOffset(8, 8)
-	NameBox.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
-	NameBox.Text = CurrentMacroName
-	NameBox.PlaceholderText = "Đặt tên Macro..."
-	NameBox.TextColor3 = Color3.fromRGB(242, 246, 255)
-	NameBox.Font = Enum.Font.GothamMedium
-	NameBox.TextSize = 12
-	NameBox.ClearTextOnFocus = false
-	NameBox.Parent = ConfigCard
-	Instance.new("UICorner", NameBox).CornerRadius = UDim.new(0, 7)
-
-	NameBox.FocusLost:Connect(function()
-		if NameBox.Text:gsub("%s+", "") ~= "" then
-			CurrentMacroName = NameBox.Text
-		else
-			NameBox.Text = CurrentMacroName
-		end
-	end)
-
-	local SelectMacroBtn = Instance.new("TextButton")
-	SelectMacroBtn.Size = UDim2.new(1, -16, 0, 30)
-	SelectMacroBtn.Position = UDim2.fromOffset(8, 44)
-	SelectMacroBtn.BackgroundColor3 = Color3.fromRGB(32, 36, 48)
-	SelectMacroBtn.Text = "Chọn Macro: (Chưa chọn)"
-	SelectMacroBtn.TextColor3 = Color3.fromRGB(218, 226, 242)
-	SelectMacroBtn.Font = Enum.Font.GothamMedium
-	SelectMacroBtn.TextSize = 12
-	SelectMacroBtn.Parent = ConfigCard
-	Instance.new("UICorner", SelectMacroBtn).CornerRadius = UDim.new(0, 7)
-
-	local SaveMacroBtn = Instance.new("TextButton")
-	SaveMacroBtn.Size = UDim2.new(1, -16, 0, 32)
-	SaveMacroBtn.Position = UDim2.fromOffset(8, 82)
-	SaveMacroBtn.BackgroundColor3 = activeBtnColor
-	SaveMacroBtn.Text = "Lưu Macro"
-	SaveMacroBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	SaveMacroBtn.Font = Enum.Font.GothamBold
-	SaveMacroBtn.TextSize = 12
-	SaveMacroBtn.Parent = ConfigCard
-	Instance.new("UICorner", SaveMacroBtn).CornerRadius = UDim.new(0, 7)
-
-	SaveMacroBtn.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6042053626", 0.5)
-		local name = NameBox.Text ~= "" and NameBox.Text or "Macro_" .. tostring(os.time())
-		CurrentMacroName = name
-		SavedMacros[name] = HttpService:JSONDecode(HttpService:JSONEncode(SkillSteps))
-		SaveMacrosToDisk()
-		SelectedMacroName = name
-		SelectMacroBtn.Text = "Chọn Macro: " .. name
-		SaveMacroBtn.Text = "Đã Lưu (" .. name .. ")!"
-		task.delay(1.2, function()
-			if SaveMacroBtn then SaveMacroBtn.Text = "Lưu Macro" end
-		end)
-	end)
-
-	SelectMacroBtn.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6895079853", 0.4)
-		local names = {}
-		for k in pairs(SavedMacros) do
-			table.insert(names, k)
-		end
-		table.sort(names)
-		if #names == 0 then
-			SelectMacroBtn.Text = "Chọn Macro: (Trống)"
-			return
-		end
-		local idx = 1
-		if SelectedMacroName then
-			for i, n in ipairs(names) do
-				if n == SelectedMacroName then
-					idx = (i % #names) + 1
-					break
-				end
-			end
-		end
-		local chosen = names[idx]
-		SelectedMacroName = chosen
-		CurrentMacroName = chosen
-		NameBox.Text = chosen
-		SelectMacroBtn.Text = "Chọn Macro: " .. chosen
-		SkillSteps = HttpService:JSONDecode(HttpService:JSONEncode(SavedMacros[chosen]))
-		RebuildSkillCards()
-	end)
-
-	local AddSkillBtn = Instance.new("TextButton")
-	AddSkillBtn.Size = UDim2.new(1, 0, 0, 40)
-	AddSkillBtn.BackgroundColor3 = Color3.fromRGB(27, 31, 42)
-	AddSkillBtn.Text = "+ Tạo Skill Key"
-	AddSkillBtn.TextColor3 = accentColor
-	AddSkillBtn.Font = Enum.Font.GothamBold
-	AddSkillBtn.TextSize = 13
-	AddSkillBtn.LayoutOrder = 2
-	AddSkillBtn.Parent = Tab2Page
-	Instance.new("UICorner", AddSkillBtn).CornerRadius = UDim.new(0, 10)
-
-	local AddStroke = Instance.new("UIStroke")
-	AddStroke.Color = activeBtnColor
-	AddStroke.Thickness = 1.2
-	AddStroke.Parent = AddSkillBtn
-
-	RebuildSkillCards = function()
-		for _, child in ipairs(SkillListHolder:GetChildren()) do
-			if child:IsA("Frame") then
-				child:Destroy()
-			end
-		end
-
-		for index, step in ipairs(SkillSteps) do
-			local card = Instance.new("Frame")
-			card.Size = UDim2.new(1, 0, 0, step.Expanded and 224 or 40)
-			card.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
-			card.ClipsDescendants = true
-			card.LayoutOrder = index
-			card.Parent = SkillListHolder
-			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 11)
-			local cStroke = Instance.new("UIStroke")
-			cStroke.Color = Color3.fromRGB(42, 47, 62)
-			cStroke.Thickness = 1
-			cStroke.Parent = card
-
-			local header = Instance.new("Frame")
-			header.Size = UDim2.new(1, 0, 0, 40)
-			header.BackgroundTransparency = 1
-			header.Parent = card
-
-			local titleLbl = Instance.new("TextLabel")
-			titleLbl.Size = UDim2.new(1, -135, 1, 0)
-			titleLbl.Position = UDim2.fromOffset(10, 0)
-			titleLbl.BackgroundTransparency = 1
-			titleLbl.Text = string.format('Section %d - %s "%s"', index, step.Weapon, step.Key)
-			titleLbl.TextColor3 = Color3.fromRGB(242, 246, 255)
-			titleLbl.Font = Enum.Font.GothamBold
-			titleLbl.TextSize = 12
-			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-			titleLbl.Parent = header
-
-			local onBtn = Instance.new("TextButton")
-			onBtn.Size = UDim2.fromOffset(36, 22)
-			onBtn.Position = UDim2.new(1, -118, 0.5, -11)
-			onBtn.BackgroundColor3 = step.Enabled and Color3.fromRGB(35, 185, 85) or Color3.fromRGB(70, 74, 88)
-			onBtn.Text = step.Enabled and "ON" or "OFF"
-			onBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-			onBtn.Font = Enum.Font.GothamBold
-			onBtn.TextSize = 10
-			onBtn.Parent = header
-			Instance.new("UICorner", onBtn).CornerRadius = UDim.new(0, 6)
-
-			onBtn.MouseButton1Click:Connect(function()
-				step.Enabled = not step.Enabled
-				onBtn.BackgroundColor3 = step.Enabled and Color3.fromRGB(35, 185, 85) or Color3.fromRGB(70, 74, 88)
-				onBtn.Text = step.Enabled and "ON" or "OFF"
-			end)
-
-			local delBtn = Instance.new("TextButton")
-			delBtn.Size = UDim2.fromOffset(44, 22)
-			delBtn.Position = UDim2.new(1, -78, 0.5, -11)
-			delBtn.BackgroundColor3 = Color3.fromRGB(210, 55, 65)
-			delBtn.Text = "Delete"
-			delBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-			delBtn.Font = Enum.Font.GothamBold
-			delBtn.TextSize = 10
-			delBtn.Parent = header
-			Instance.new("UICorner", delBtn).CornerRadius = UDim.new(0, 6)
-
-			delBtn.MouseButton1Click:Connect(function()
-				PlaySound("rbxassetid://6895079853", 0.4)
-				table.remove(SkillSteps, index)
-				RebuildSkillCards()
-			end)
-
-			local foldBtn = Instance.new("TextButton")
-			foldBtn.Size = UDim2.fromOffset(22, 22)
-			foldBtn.Position = UDim2.new(1, -30, 0.5, -11)
-			foldBtn.BackgroundTransparency = 1
-			foldBtn.Text = step.Expanded and "▲" or "▼"
-			foldBtn.TextColor3 = Color3.fromRGB(200, 208, 225)
-			foldBtn.Font = Enum.Font.GothamBold
-			foldBtn.TextSize = 11
-			foldBtn.Parent = header
-
-			foldBtn.MouseButton1Click:Connect(function()
-				step.Expanded = not step.Expanded
-				card.Size = UDim2.new(1, 0, 0, step.Expanded and 224 or 40)
-				foldBtn.Text = step.Expanded and "▲" or "▼"
-			end)
-
-			local body = Instance.new("Frame")
-			body.Size = UDim2.new(1, -16, 0, 176)
-			body.Position = UDim2.fromOffset(8, 42)
-			body.BackgroundTransparency = 1
-			body.Parent = card
-
-			local bodyLayout = Instance.new("UIListLayout")
-			bodyLayout.Padding = UDim.new(0, 6)
-			bodyLayout.Parent = body
-
-			local weaponRow = Instance.new("TextButton")
-			weaponRow.Size = UDim2.new(1, 0, 0, 28)
-			weaponRow.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
-			weaponRow.Text = "  Weapon:   " .. step.Weapon .. "   <> "
-			weaponRow.TextColor3 = Color3.fromRGB(235, 240, 255)
-			weaponRow.Font = Enum.Font.GothamMedium
-			weaponRow.TextSize = 12
-			weaponRow.TextXAlignment = Enum.TextXAlignment.Left
-			weaponRow.Parent = body
-			Instance.new("UICorner", weaponRow).CornerRadius = UDim.new(0, 7)
-
-			local keyRow = Instance.new("TextButton")
-			keyRow.Size = UDim2.new(1, 0, 0, 28)
-			keyRow.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
-			keyRow.Text = "  Skill Key:   " .. step.Key .. "   <> "
-			keyRow.TextColor3 = accentColor
-			keyRow.Font = Enum.Font.GothamBold
-			keyRow.TextSize = 12
-			keyRow.TextXAlignment = Enum.TextXAlignment.Left
-			keyRow.Parent = body
-			Instance.new("UICorner", keyRow).CornerRadius = UDim.new(0, 7)
-
-			weaponRow.MouseButton1Click:Connect(function()
-				local curIdx = table.find(WeaponOrder, step.Weapon) or 1
-				local nextWeapon = WeaponOrder[(curIdx % #WeaponOrder) + 1]
-				step.Weapon = nextWeapon
-				step.Key = WeaponKeys[nextWeapon][1]
-				weaponRow.Text = "  Weapon:   " .. step.Weapon .. "   <> "
-				keyRow.Text = "  Skill Key:   " .. step.Key .. "   <> "
-				titleLbl.Text = string.format('Section %d - %s "%s"', index, step.Weapon, step.Key)
-			end)
-
-			keyRow.MouseButton1Click:Connect(function()
-				local list = WeaponKeys[step.Weapon] or WeaponKeys.Melee
-				local curIdx = table.find(list, step.Key) or 1
-				step.Key = list[(curIdx % #list) + 1]
-				keyRow.Text = "  Skill Key:   " .. step.Key .. "   <> "
-				titleLbl.Text = string.format('Section %d - %s "%s"', index, step.Weapon, step.Key)
-			end)
-
-			local lockRow = Instance.new("TextButton")
-			lockRow.Size = UDim2.new(1, 0, 0, 28)
-			lockRow.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
-			lockRow.Text = "  Lock Camera:   " .. (step.LockCam and "ON" or "OFF")
-			lockRow.TextColor3 = step.LockCam and accentColor or Color3.fromRGB(200, 205, 220)
-			lockRow.Font = Enum.Font.GothamMedium
-			lockRow.TextSize = 12
-			lockRow.TextXAlignment = Enum.TextXAlignment.Left
-			lockRow.Parent = body
-			Instance.new("UICorner", lockRow).CornerRadius = UDim.new(0, 7)
-
-			lockRow.MouseButton1Click:Connect(function()
-				step.LockCam = not step.LockCam
-				lockRow.Text = "  Lock Camera:   " .. (step.LockCam and "ON" or "OFF")
-				lockRow.TextColor3 = step.LockCam and accentColor or Color3.fromRGB(200, 205, 220)
-			end)
-
-			CreateSlider(body, "Hold (Giữ chiêu)", 0, 2.5, step.Hold or 0, function(val)
-				step.Hold = val
-			end)
-
-			CreateSlider(body, "Time (Độ trễ)", 0, 3.0, step.Time or 0.25, function(val)
-				step.Time = val
-			end)
-		end
-	end
-
-	AddSkillBtn.MouseButton1Click:Connect(function()
-		PlaySound("rbxassetid://6042053626", 0.45)
-		table.insert(SkillSteps, {
-			Weapon   = "Melee",
-			Key      = "Z",
-			LockCam  = false,
-			Hold     = 0.00,
-			Time     = 0.25,
-			Enabled  = true,
-			Expanded = true
-		})
-		RebuildSkillCards()
-	end)
-
-	if #SkillSteps == 0 then
-		table.insert(SkillSteps, {
-			Weapon   = "Melee",
-			Key      = "C",
-			LockCam  = true,
-			Hold     = 0.00,
-			Time     = 0.30,
-			Enabled  = true,
-			Expanded = true
-		})
-	end
-	RebuildSkillCards()
-
-	CapriMacro.Window = Window
-	CapriMacro.CircleBtn = CircleBtn
-
-	function CapriMacro.ToggleWindow(state)
-		if type(state) == "boolean" then
-			SetWindowVisible(state)
-		else
-			SetWindowVisible(not Window.Visible)
-		end
-		return Window.Visible
-	end
-
-	function CapriMacro.SetCircleVisible(state)
-		CircleBtn.Visible = (state == true)
-		CircleSwitch.Text = CircleBtn.Visible and "ON" or "OFF"
-		CircleSwitch.BackgroundColor3 = CircleBtn.Visible and activeBtnColor or Color3.fromRGB(52, 57, 72)
-	end
-
-	return CapriMacro
-end
-
-CapriMacro.Mount({
-	ParentGui = PlayerGui,
-	StartVisible = true
-})
-
-return CapriMacro
