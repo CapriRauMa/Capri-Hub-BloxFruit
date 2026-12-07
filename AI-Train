@@ -130,7 +130,7 @@ end
 local function EquipWeaponType(weaponType)
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not char or not hum then return nil end
+	if not char or not hum or hum.Health <= 0 then return nil end
 
 	local tipMap = {
 		Melee = "Melee",
@@ -141,40 +141,44 @@ local function EquipWeaponType(weaponType)
 	local targetTip = tipMap[weaponType]
 
 	local equipped = char:FindFirstChildOfClass("Tool")
-	if equipped and equipped.ToolTip == targetTip then
+	if equipped and (not targetTip or equipped.ToolTip == targetTip) then
 		return equipped
 	end
 
 	local backpack = LocalPlayer:FindFirstChild("Backpack")
-	if backpack then
+	if backpack and targetTip then
 		for _, tool in ipairs(backpack:GetChildren()) do
 			if tool:IsA("Tool") and tool.ToolTip == targetTip then
-				hum:EquipTool(tool)
-				task.wait(0.06)
-				return tool
+				pcall(function() hum:EquipTool(tool) end)
+				local deadline = os.clock() + 0.35
+				while os.clock() < deadline do
+					equipped = char:FindFirstChildOfClass("Tool")
+					if equipped == tool then break end
+					RunService.Heartbeat:Wait()
+				end
+				return char:FindFirstChildOfClass("Tool")
 			end
 		end
 	end
-	return equipped
+
+	return char:FindFirstChildOfClass("Tool")
 end
 
 local function CastSkillKey(keyStr, holdDuration)
-	local keyCode = Enum.KeyCode[keyStr]
+	local keyCode = Enum.KeyCode[tostring(keyStr or "Z"):upper()]
 	if not keyCode then return end
 
 	pcall(function()
 		VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
 	end)
 
-	if holdDuration and holdDuration > 0 then
-		task.wait(holdDuration)
-	else
-		task.wait(0.04)
-	end
+	local holdTime = math.max(0.03, tonumber(holdDuration) or 0)
+	task.wait(holdTime)
 
 	pcall(function()
 		VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
 	end)
+	task.wait(0.03)
 end
 
 local SkillSteps = {}
@@ -182,6 +186,7 @@ local IsRunningMacro = false
 local CurrentMacroName = "Combo 1"
 local SelectedMacroName = nil
 local CamLockConn = nil
+local MacroRunnerThread = nil
 
 local function StopCamLock()
 	if CamLockConn then
@@ -203,34 +208,75 @@ end
 
 local UpdateMacroCircleVisual
 
+local function SnapshotComboQueue(steps)
+	local queue = {}
+	for _, step in ipairs(steps) do
+		if type(step) == "table" and step.Enabled ~= false then
+			table.insert(queue, {
+				Weapon  = step.Weapon or "Melee",
+				Key     = step.Key or "Z",
+				LockCam = step.LockCam == true,
+				Hold    = tonumber(step.Hold) or 0,
+				Time    = tonumber(step.Time) or 0.25,
+			})
+		end
+	end
+	return queue
+end
+
+local function StopMacroCombo()
+	IsRunningMacro = false
+	StopCamLock()
+	if MacroRunnerThread then
+		pcall(task.cancel, MacroRunnerThread)
+		MacroRunnerThread = nil
+	end
+	if UpdateMacroCircleVisual then
+		UpdateMacroCircleVisual(false)
+	end
+end
+
 local function ExecuteMacroCombo()
-	if IsRunningMacro then return end
-	if #SkillSteps == 0 then return end
+	if IsRunningMacro then
+		StopMacroCombo()
+		return
+	end
+
+	local queue = SnapshotComboQueue(SkillSteps)
+	if #queue == 0 then return end
 
 	IsRunningMacro = true
 	if UpdateMacroCircleVisual then UpdateMacroCircleVisual(true) end
 
-	task.spawn(function()
-		for _, step in ipairs(SkillSteps) do
+	MacroRunnerThread = task.spawn(function()
+		for i = 1, #queue do
 			if not IsRunningMacro then break end
-			if step.Enabled then
-				if step.LockCam then
-					StartCamLock()
-				else
-					StopCamLock()
-				end
+			local step = queue[i]
 
-				EquipWeaponType(step.Weapon)
-				CastSkillKey(step.Key, step.Hold)
+			-- Chỉ bật lock camera khi bước này có bật LockCam; các bước khác tắt lock để camera bình thường
+			if step.LockCam then
+				StartCamLock()
+			else
+				StopCamLock()
+			end
 
-				if step.Time and step.Time > 0 then
-					task.wait(step.Time)
+			pcall(EquipWeaponType, step.Weapon)
+			CastSkillKey(step.Key, step.Hold)
+
+			-- Tắt lock ngay sau khi tung chiêu xong để không ảnh hưởng bước không bật LockCam
+			StopCamLock()
+
+			if i < #queue and step.Time > 0 then
+				local waitUntil = os.clock() + step.Time
+				while IsRunningMacro and os.clock() < waitUntil do
+					task.wait(0.02)
 				end
 			end
 		end
 
 		StopCamLock()
 		IsRunningMacro = false
+		MacroRunnerThread = nil
 		if UpdateMacroCircleVisual then UpdateMacroCircleVisual(false) end
 	end)
 end
@@ -246,7 +292,7 @@ function CapriMacro.Mount(options)
 		if old then old:Destroy() end
 	end
 
-	-- Nút tròn MACRO nổi để chạy/dừng combo nhanh
+	-- Nút tròn MACRO nổi để chạy/dừng chuỗi combo nhanh
 	local CircleGui = Instance.new("ScreenGui")
 	CircleGui.Name = "CapriMacroCircleBtn"
 	CircleGui.ResetOnSpawn = false
@@ -257,7 +303,7 @@ function CapriMacro.Mount(options)
 	CircleBtn.Name = "MacroCircle"
 	CircleBtn.Size = UDim2.fromOffset(64, 64)
 	CircleBtn.Position = UDim2.new(0.08, 0, 0.35, 0)
-	CircleBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+	CircleBtn.BackgroundColor3 = Color3.fromRGB(16, 18, 25)
 	CircleBtn.Text = "MACRO"
 	CircleBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
 	CircleBtn.Font = Enum.Font.GothamBold
@@ -282,87 +328,149 @@ function CapriMacro.Mount(options)
 			CircleStroke.Color = Color3.fromRGB(255, 200, 60)
 		else
 			CircleBtn.Text = "MACRO"
-			CircleBtn.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+			CircleBtn.BackgroundColor3 = Color3.fromRGB(16, 18, 25)
 			CircleStroke.Color = accentColor
 		end
 	end
 
 	CircleBtn.MouseButton1Click:Connect(function()
 		PlaySound("rbxassetid://6042053626", 0.5)
-		if IsRunningMacro then
-			IsRunningMacro = false
-			StopCamLock()
-			UpdateMacroCircleVisual(false)
-		else
-			ExecuteMacroCombo()
-		end
+		ExecuteMacroCombo()
 	end)
 
-	-- Cửa sổ Macro gắn trong GUI của Capri
+	-- Cửa sổ Macro hiện đại
 	local MainGui = Instance.new("ScreenGui")
 	MainGui.Name = "CapriMacroHub"
 	MainGui.ResetOnSpawn = false
 	MainGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	MainGui.Parent = targetGui
 
+	-- Nút mở/đóng menu nổi luôn thao tác được
+	local ToggleMenuPill = Instance.new("TextButton")
+	ToggleMenuPill.Name = "MenuTogglePill"
+	ToggleMenuPill.Size = UDim2.fromOffset(108, 32)
+	ToggleMenuPill.Position = UDim2.new(0.5, -54, 0.03, 0)
+	ToggleMenuPill.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+	ToggleMenuPill.Text = "CAPRI MACRO"
+	ToggleMenuPill.TextColor3 = accentColor
+	ToggleMenuPill.Font = Enum.Font.GothamBold
+	ToggleMenuPill.TextSize = 11
+	ToggleMenuPill.Parent = MainGui
+	Instance.new("UICorner", ToggleMenuPill).CornerRadius = UDim.new(1, 0)
+
+	local PillStroke = Instance.new("UIStroke")
+	PillStroke.Color = accentColor
+	PillStroke.Thickness = 1.4
+	PillStroke.Parent = ToggleMenuPill
+	MakeDraggable(ToggleMenuPill, ToggleMenuPill)
+
+	local FULL_SIZE = UDim2.fromOffset(476, 336)
+	local COLLAPSED_SIZE = UDim2.fromOffset(476, 40)
+	local isCollapsed = false
+
 	local Window = Instance.new("Frame")
 	Window.Name = "Window"
-	Window.Size = UDim2.fromOffset(460, 320)
-	Window.Position = options.Position or UDim2.new(0.5, -230, 0.5, -160)
-	Window.BackgroundColor3 = Color3.fromRGB(20, 21, 27)
+	Window.Size = FULL_SIZE
+	Window.Position = options.Position or UDim2.new(0.5, -238, 0.5, -168)
+	Window.BackgroundColor3 = Color3.fromRGB(17, 19, 26)
 	Window.BorderSizePixel = 0
+	Window.ClipsDescendants = true
 	Window.Visible = options.StartVisible ~= false
 	Window.Parent = MainGui
 
-	Instance.new("UICorner", Window).CornerRadius = UDim.new(0, 12)
+	Instance.new("UICorner", Window).CornerRadius = UDim.new(0, 14)
 
 	local WinStroke = Instance.new("UIStroke")
-	WinStroke.Color = Color3.fromRGB(48, 52, 66)
-	WinStroke.Thickness = 1.5
+	WinStroke.Color = Color3.fromRGB(52, 58, 76)
+	WinStroke.Thickness = 1.4
 	WinStroke.Parent = Window
 
+	local function SetWindowVisible(vis)
+		Window.Visible = vis
+		ToggleMenuPill.Text = vis and "ẨN MENU" or "MỞ MACRO"
+	end
+
+	ToggleMenuPill.MouseButton1Click:Connect(function()
+		PlaySound("rbxassetid://6895079853", 0.35)
+		SetWindowVisible(not Window.Visible)
+	end)
+
 	local TopBar = Instance.new("Frame")
-	TopBar.Size = UDim2.new(1, 0, 0, 36)
-	TopBar.BackgroundColor3 = Color3.fromRGB(26, 28, 36)
+	TopBar.Size = UDim2.new(1, 0, 0, 40)
+	TopBar.BackgroundColor3 = Color3.fromRGB(23, 26, 35)
 	TopBar.BorderSizePixel = 0
 	TopBar.Parent = Window
 
-	Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 12)
+	Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 14)
 	MakeDraggable(TopBar, Window)
 
+	local AccentDot = Instance.new("Frame")
+	AccentDot.Size = UDim2.fromOffset(8, 8)
+	AccentDot.Position = UDim2.new(0, 14, 0.5, -4)
+	AccentDot.BackgroundColor3 = accentColor
+	AccentDot.BorderSizePixel = 0
+	AccentDot.Parent = TopBar
+	Instance.new("UICorner", AccentDot).CornerRadius = UDim.new(1, 0)
+
 	local HeaderTitle = Instance.new("TextLabel")
-	HeaderTitle.Size = UDim2.new(1, -50, 1, 0)
-	HeaderTitle.Position = UDim2.fromOffset(14, 0)
+	HeaderTitle.Size = UDim2.new(1, -100, 1, 0)
+	HeaderTitle.Position = UDim2.fromOffset(28, 0)
 	HeaderTitle.BackgroundTransparency = 1
-	HeaderTitle.Text = options.Title or "Capri | Macro System"
-	HeaderTitle.TextColor3 = Color3.fromRGB(240, 244, 255)
+	HeaderTitle.Text = options.Title or "Capri Hub • Macro Studio"
+	HeaderTitle.TextColor3 = Color3.fromRGB(244, 247, 255)
 	HeaderTitle.Font = Enum.Font.GothamBold
 	HeaderTitle.TextSize = 14
 	HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
 	HeaderTitle.Parent = TopBar
 
+	local CollapseBtn = Instance.new("TextButton")
+	CollapseBtn.Size = UDim2.fromOffset(26, 26)
+	CollapseBtn.Position = UDim2.new(1, -64, 0.5, -13)
+	CollapseBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 54)
+	CollapseBtn.Text = "—"
+	CollapseBtn.TextColor3 = Color3.fromRGB(220, 226, 242)
+	CollapseBtn.Font = Enum.Font.GothamBold
+	CollapseBtn.TextSize = 12
+	CollapseBtn.Parent = TopBar
+	Instance.new("UICorner", CollapseBtn).CornerRadius = UDim.new(0, 7)
+
 	local CloseBtn = Instance.new("TextButton")
 	CloseBtn.Size = UDim2.fromOffset(26, 26)
-	CloseBtn.Position = UDim2.new(1, -32, 0, 5)
-	CloseBtn.BackgroundColor3 = Color3.fromRGB(42, 45, 58)
-	CloseBtn.Text = "X"
-	CloseBtn.TextColor3 = Color3.fromRGB(255, 95, 105)
+	CloseBtn.Position = UDim2.new(1, -33, 0.5, -13)
+	CloseBtn.BackgroundColor3 = Color3.fromRGB(54, 28, 36)
+	CloseBtn.Text = "✕"
+	CloseBtn.TextColor3 = Color3.fromRGB(255, 105, 120)
 	CloseBtn.Font = Enum.Font.GothamBold
 	CloseBtn.TextSize = 12
 	CloseBtn.Parent = TopBar
-	Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 7)
+
+	local BodyContainer = Instance.new("Frame")
+	BodyContainer.Size = UDim2.new(1, 0, 1, -40)
+	BodyContainer.Position = UDim2.fromOffset(0, 40)
+	BodyContainer.BackgroundTransparency = 1
+	BodyContainer.Parent = Window
+
+	CollapseBtn.MouseButton1Click:Connect(function()
+		PlaySound("rbxassetid://6895079853", 0.35)
+		isCollapsed = not isCollapsed
+		BodyContainer.Visible = not isCollapsed
+		Window.Size = isCollapsed and COLLAPSED_SIZE or FULL_SIZE
+		CollapseBtn.Text = isCollapsed and "+" or "—"
+	end)
+
 	CloseBtn.MouseButton1Click:Connect(function()
 		PlaySound("rbxassetid://6895079853", 0.35)
-		Window.Visible = false
+		SetWindowVisible(false)
 	end)
 
 	local Sidebar = Instance.new("Frame")
-	Sidebar.Size = UDim2.new(0, 115, 1, -44)
-	Sidebar.Position = UDim2.fromOffset(8, 40)
-	Sidebar.BackgroundColor3 = Color3.fromRGB(25, 27, 34)
+	Sidebar.Size = UDim2.new(0, 118, 1, -12)
+	Sidebar.Position = UDim2.fromOffset(8, 6)
+	Sidebar.BackgroundColor3 = Color3.fromRGB(22, 25, 34)
 	Sidebar.BorderSizePixel = 0
-	Sidebar.Parent = Window
-	Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
+	Sidebar.Parent = BodyContainer
+	Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 11)
 
 	local SideLayout = Instance.new("UIListLayout")
 	SideLayout.Padding = UDim.new(0, 6)
@@ -374,10 +482,10 @@ function CapriMacro.Mount(options)
 	SidePad.Parent = Sidebar
 
 	local ContentHolder = Instance.new("Frame")
-	ContentHolder.Size = UDim2.new(1, -138, 1, -44)
-	ContentHolder.Position = UDim2.fromOffset(130, 40)
+	ContentHolder.Size = UDim2.new(1, -140, 1, -12)
+	ContentHolder.Position = UDim2.fromOffset(132, 6)
 	ContentHolder.BackgroundTransparency = 1
-	ContentHolder.Parent = Window
+	ContentHolder.Parent = BodyContainer
 
 	local Tab1Page = Instance.new("Frame")
 	Tab1Page.Size = UDim2.fromScale(1, 1)
@@ -403,17 +511,17 @@ function CapriMacro.Mount(options)
 
 	local Tab2Pad = Instance.new("UIPadding")
 	Tab2Pad.PaddingRight = UDim.new(0, 6)
-	Tab2Pad.PaddingBottom = UDim.new(0, 10)
+	Tab2Pad.PaddingBottom = UDim.new(0, 12)
 	Tab2Pad.Parent = Tab2Page
 
 	local function CreateTabButton(text, onClick)
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, -14, 0, 34)
-		btn.BackgroundColor3 = Color3.fromRGB(34, 37, 48)
+		btn.Size = UDim2.new(1, -14, 0, 36)
+		btn.BackgroundColor3 = Color3.fromRGB(31, 35, 47)
 		btn.Text = text
-		btn.TextColor3 = Color3.fromRGB(210, 218, 235)
+		btn.TextColor3 = Color3.fromRGB(205, 214, 232)
 		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 13
+		btn.TextSize = 12
 		btn.Parent = Sidebar
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 		btn.MouseButton1Click:Connect(function()
@@ -429,8 +537,8 @@ function CapriMacro.Mount(options)
 		Tab2Page.Visible = false
 		Tab1Btn.BackgroundColor3 = activeBtnColor
 		Tab1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		Tab2Btn.BackgroundColor3 = Color3.fromRGB(34, 37, 48)
-		Tab2Btn.TextColor3 = Color3.fromRGB(210, 218, 235)
+		Tab2Btn.BackgroundColor3 = Color3.fromRGB(31, 35, 47)
+		Tab2Btn.TextColor3 = Color3.fromRGB(205, 214, 232)
 	end)
 
 	Tab2Btn = CreateTabButton("Macro", function()
@@ -438,35 +546,39 @@ function CapriMacro.Mount(options)
 		Tab2Page.Visible = true
 		Tab2Btn.BackgroundColor3 = activeBtnColor
 		Tab2Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		Tab1Btn.BackgroundColor3 = Color3.fromRGB(34, 37, 48)
-		Tab1Btn.TextColor3 = Color3.fromRGB(210, 218, 235)
+		Tab1Btn.BackgroundColor3 = Color3.fromRGB(31, 35, 47)
+		Tab1Btn.TextColor3 = Color3.fromRGB(205, 214, 232)
 	end)
 
 	Tab1Btn.BackgroundColor3 = activeBtnColor
 	Tab1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 
-	-- Tab 1: Nút Macro hình tròn
+	-- Tab 1: Nút Macro hình tròn & chạy chuỗi
 	local CircleToggleCard = Instance.new("Frame")
-	CircleToggleCard.Size = UDim2.new(1, 0, 0, 54)
-	CircleToggleCard.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+	CircleToggleCard.Size = UDim2.new(1, 0, 0, 58)
+	CircleToggleCard.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
 	CircleToggleCard.Parent = Tab1Page
-	Instance.new("UICorner", CircleToggleCard).CornerRadius = UDim.new(0, 10)
+	Instance.new("UICorner", CircleToggleCard).CornerRadius = UDim.new(0, 11)
+	local CardStroke1 = Instance.new("UIStroke")
+	CardStroke1.Color = Color3.fromRGB(42, 47, 62)
+	CardStroke1.Thickness = 1
+	CardStroke1.Parent = CircleToggleCard
 
 	local CircleCardLabel = Instance.new("TextLabel")
-	CircleCardLabel.Size = UDim2.new(1, -80, 1, 0)
-	CircleCardLabel.Position = UDim2.fromOffset(12, 0)
+	CircleCardLabel.Size = UDim2.new(1, -84, 1, 0)
+	CircleCardLabel.Position = UDim2.fromOffset(14, 0)
 	CircleCardLabel.BackgroundTransparency = 1
-	CircleCardLabel.Text = "Hiện Nút Macro Hình Tròn"
-	CircleCardLabel.TextColor3 = Color3.fromRGB(240, 245, 255)
+	CircleCardLabel.Text = "Nút Macro Hình Tròn"
+	CircleCardLabel.TextColor3 = Color3.fromRGB(242, 246, 255)
 	CircleCardLabel.Font = Enum.Font.GothamBold
 	CircleCardLabel.TextSize = 13
 	CircleCardLabel.TextXAlignment = Enum.TextXAlignment.Left
 	CircleCardLabel.Parent = CircleToggleCard
 
 	local CircleSwitch = Instance.new("TextButton")
-	CircleSwitch.Size = UDim2.fromOffset(52, 26)
-	CircleSwitch.Position = UDim2.new(1, -64, 0.5, -13)
-	CircleSwitch.BackgroundColor3 = Color3.fromRGB(55, 58, 72)
+	CircleSwitch.Size = UDim2.fromOffset(54, 28)
+	CircleSwitch.Position = UDim2.new(1, -66, 0.5, -14)
+	CircleSwitch.BackgroundColor3 = Color3.fromRGB(52, 57, 72)
 	CircleSwitch.Text = "OFF"
 	CircleSwitch.TextColor3 = Color3.fromRGB(255, 255, 255)
 	CircleSwitch.Font = Enum.Font.GothamBold
@@ -477,20 +589,41 @@ function CapriMacro.Mount(options)
 	CircleSwitch.MouseButton1Click:Connect(function()
 		PlaySound("rbxassetid://6042053626", 0.45)
 		CircleBtn.Visible = not CircleBtn.Visible
-		if CircleBtn.Visible then
-			CircleSwitch.Text = "ON"
-			CircleSwitch.BackgroundColor3 = Color3.fromRGB(0, 185, 110)
-		else
-			CircleSwitch.Text = "OFF"
-			CircleSwitch.BackgroundColor3 = Color3.fromRGB(55, 58, 72)
-		end
+		CircleSwitch.Text = CircleBtn.Visible and "ON" or "OFF"
+		CircleSwitch.BackgroundColor3 = CircleBtn.Visible and activeBtnColor or Color3.fromRGB(52, 57, 72)
+	end)
+
+	local RunSeqCard = Instance.new("Frame")
+	RunSeqCard.Size = UDim2.new(1, 0, 0, 58)
+	RunSeqCard.Position = UDim2.fromOffset(0, 68)
+	RunSeqCard.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
+	RunSeqCard.Parent = Tab1Page
+	Instance.new("UICorner", RunSeqCard).CornerRadius = UDim.new(0, 11)
+	local CardStroke2 = Instance.new("UIStroke")
+	CardStroke2.Color = Color3.fromRGB(42, 47, 62)
+	CardStroke2.Thickness = 1
+	CardStroke2.Parent = RunSeqCard
+
+	local RunSeqBtn = Instance.new("TextButton")
+	RunSeqBtn.Size = UDim2.new(1, -20, 0, 38)
+	RunSeqBtn.Position = UDim2.fromOffset(10, 10)
+	RunSeqBtn.BackgroundColor3 = activeBtnColor
+	RunSeqBtn.Text = "Chạy Chuỗi Skill Key"
+	RunSeqBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	RunSeqBtn.Font = Enum.Font.GothamBold
+	RunSeqBtn.TextSize = 12
+	RunSeqBtn.Parent = RunSeqCard
+	Instance.new("UICorner", RunSeqBtn).CornerRadius = UDim.new(0, 8)
+	RunSeqBtn.MouseButton1Click:Connect(function()
+		PlaySound("rbxassetid://6042053626", 0.45)
+		ExecuteMacroCombo()
 	end)
 
 	-- Helper Slider
 	local function CreateSlider(parent, titleText, minVal, maxVal, defaultVal, callback)
 		local holder = Instance.new("Frame")
 		holder.Size = UDim2.new(1, 0, 0, 40)
-		holder.BackgroundColor3 = Color3.fromRGB(23, 25, 32)
+		holder.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
 		holder.Parent = parent
 		Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 8)
 
@@ -508,7 +641,7 @@ function CapriMacro.Mount(options)
 		local bar = Instance.new("Frame")
 		bar.Size = UDim2.new(1, -16, 0, 8)
 		bar.Position = UDim2.new(0, 8, 0, 24)
-		bar.BackgroundColor3 = Color3.fromRGB(45, 48, 60)
+		bar.BackgroundColor3 = Color3.fromRGB(42, 46, 60)
 		bar.Parent = holder
 		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
@@ -562,19 +695,23 @@ function CapriMacro.Mount(options)
 	local RebuildSkillCards
 
 	local ConfigCard = Instance.new("Frame")
-	ConfigCard.Size = UDim2.new(1, 0, 0, 118)
-	ConfigCard.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+	ConfigCard.Size = UDim2.new(1, 0, 0, 122)
+	ConfigCard.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
 	ConfigCard.LayoutOrder = 1
 	ConfigCard.Parent = Tab2Page
-	Instance.new("UICorner", ConfigCard).CornerRadius = UDim.new(0, 10)
+	Instance.new("UICorner", ConfigCard).CornerRadius = UDim.new(0, 11)
+	local ConfigStroke = Instance.new("UIStroke")
+	ConfigStroke.Color = Color3.fromRGB(42, 47, 62)
+	ConfigStroke.Thickness = 1
+	ConfigStroke.Parent = ConfigCard
 
 	local NameBox = Instance.new("TextBox")
 	NameBox.Size = UDim2.new(1, -16, 0, 30)
 	NameBox.Position = UDim2.fromOffset(8, 8)
-	NameBox.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+	NameBox.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
 	NameBox.Text = CurrentMacroName
 	NameBox.PlaceholderText = "Đặt tên Macro..."
-	NameBox.TextColor3 = Color3.fromRGB(240, 245, 255)
+	NameBox.TextColor3 = Color3.fromRGB(242, 246, 255)
 	NameBox.Font = Enum.Font.GothamMedium
 	NameBox.TextSize = 12
 	NameBox.ClearTextOnFocus = false
@@ -592,17 +729,17 @@ function CapriMacro.Mount(options)
 	local SelectMacroBtn = Instance.new("TextButton")
 	SelectMacroBtn.Size = UDim2.new(1, -16, 0, 30)
 	SelectMacroBtn.Position = UDim2.fromOffset(8, 44)
-	SelectMacroBtn.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+	SelectMacroBtn.BackgroundColor3 = Color3.fromRGB(32, 36, 48)
 	SelectMacroBtn.Text = "Chọn Macro: (Chưa chọn)"
-	SelectMacroBtn.TextColor3 = Color3.fromRGB(215, 225, 240)
+	SelectMacroBtn.TextColor3 = Color3.fromRGB(218, 226, 242)
 	SelectMacroBtn.Font = Enum.Font.GothamMedium
 	SelectMacroBtn.TextSize = 12
 	SelectMacroBtn.Parent = ConfigCard
 	Instance.new("UICorner", SelectMacroBtn).CornerRadius = UDim.new(0, 7)
 
 	local SaveMacroBtn = Instance.new("TextButton")
-	SaveMacroBtn.Size = UDim2.new(1, -16, 0, 30)
-	SaveMacroBtn.Position = UDim2.fromOffset(8, 80)
+	SaveMacroBtn.Size = UDim2.new(1, -16, 0, 32)
+	SaveMacroBtn.Position = UDim2.fromOffset(8, 82)
 	SaveMacroBtn.BackgroundColor3 = activeBtnColor
 	SaveMacroBtn.Text = "Lưu Macro"
 	SaveMacroBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -655,8 +792,8 @@ function CapriMacro.Mount(options)
 	end)
 
 	local AddSkillBtn = Instance.new("TextButton")
-	AddSkillBtn.Size = UDim2.new(1, 0, 0, 42)
-	AddSkillBtn.BackgroundColor3 = Color3.fromRGB(32, 35, 45)
+	AddSkillBtn.Size = UDim2.new(1, 0, 0, 40)
+	AddSkillBtn.BackgroundColor3 = Color3.fromRGB(27, 31, 42)
 	AddSkillBtn.Text = "+ Tạo Skill Key"
 	AddSkillBtn.TextColor3 = accentColor
 	AddSkillBtn.Font = Enum.Font.GothamBold
@@ -679,12 +816,16 @@ function CapriMacro.Mount(options)
 
 		for index, step in ipairs(SkillSteps) do
 			local card = Instance.new("Frame")
-			card.Size = UDim2.new(1, 0, 0, step.Expanded and 222 or 40)
-			card.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+			card.Size = UDim2.new(1, 0, 0, step.Expanded and 224 or 40)
+			card.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
 			card.ClipsDescendants = true
 			card.LayoutOrder = index
 			card.Parent = SkillListHolder
-			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 11)
+			local cStroke = Instance.new("UIStroke")
+			cStroke.Color = Color3.fromRGB(42, 47, 62)
+			cStroke.Thickness = 1
+			cStroke.Parent = card
 
 			local header = Instance.new("Frame")
 			header.Size = UDim2.new(1, 0, 0, 40)
@@ -696,7 +837,7 @@ function CapriMacro.Mount(options)
 			titleLbl.Position = UDim2.fromOffset(10, 0)
 			titleLbl.BackgroundTransparency = 1
 			titleLbl.Text = string.format('Section %d - %s "%s"', index, step.Weapon, step.Key)
-			titleLbl.TextColor3 = Color3.fromRGB(240, 245, 255)
+			titleLbl.TextColor3 = Color3.fromRGB(242, 246, 255)
 			titleLbl.Font = Enum.Font.GothamBold
 			titleLbl.TextSize = 12
 			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -748,12 +889,12 @@ function CapriMacro.Mount(options)
 
 			foldBtn.MouseButton1Click:Connect(function()
 				step.Expanded = not step.Expanded
-				card.Size = UDim2.new(1, 0, 0, step.Expanded and 222 or 40)
+				card.Size = UDim2.new(1, 0, 0, step.Expanded and 224 or 40)
 				foldBtn.Text = step.Expanded and "▲" or "▼"
 			end)
 
 			local body = Instance.new("Frame")
-			body.Size = UDim2.new(1, -16, 0, 174)
+			body.Size = UDim2.new(1, -16, 0, 176)
 			body.Position = UDim2.fromOffset(8, 42)
 			body.BackgroundTransparency = 1
 			body.Parent = card
@@ -764,7 +905,7 @@ function CapriMacro.Mount(options)
 
 			local weaponRow = Instance.new("TextButton")
 			weaponRow.Size = UDim2.new(1, 0, 0, 28)
-			weaponRow.BackgroundColor3 = Color3.fromRGB(23, 25, 32)
+			weaponRow.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
 			weaponRow.Text = "  Weapon:   " .. step.Weapon .. "   <> "
 			weaponRow.TextColor3 = Color3.fromRGB(235, 240, 255)
 			weaponRow.Font = Enum.Font.GothamMedium
@@ -775,7 +916,7 @@ function CapriMacro.Mount(options)
 
 			local keyRow = Instance.new("TextButton")
 			keyRow.Size = UDim2.new(1, 0, 0, 28)
-			keyRow.BackgroundColor3 = Color3.fromRGB(23, 25, 32)
+			keyRow.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
 			keyRow.Text = "  Skill Key:   " .. step.Key .. "   <> "
 			keyRow.TextColor3 = accentColor
 			keyRow.Font = Enum.Font.GothamBold
@@ -804,7 +945,7 @@ function CapriMacro.Mount(options)
 
 			local lockRow = Instance.new("TextButton")
 			lockRow.Size = UDim2.new(1, 0, 0, 28)
-			lockRow.BackgroundColor3 = Color3.fromRGB(23, 25, 32)
+			lockRow.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
 			lockRow.Text = "  Lock Camera:   " .. (step.LockCam and "ON" or "OFF")
 			lockRow.TextColor3 = step.LockCam and accentColor or Color3.fromRGB(200, 205, 220)
 			lockRow.Font = Enum.Font.GothamMedium
@@ -861,9 +1002,9 @@ function CapriMacro.Mount(options)
 
 	function CapriMacro.ToggleWindow(state)
 		if type(state) == "boolean" then
-			Window.Visible = state
+			SetWindowVisible(state)
 		else
-			Window.Visible = not Window.Visible
+			SetWindowVisible(not Window.Visible)
 		end
 		return Window.Visible
 	end
@@ -871,21 +1012,11 @@ function CapriMacro.Mount(options)
 	function CapriMacro.SetCircleVisible(state)
 		CircleBtn.Visible = (state == true)
 		CircleSwitch.Text = CircleBtn.Visible and "ON" or "OFF"
-		CircleSwitch.BackgroundColor3 = CircleBtn.Visible and Color3.fromRGB(0, 185, 110) or Color3.fromRGB(55, 58, 72)
+		CircleSwitch.BackgroundColor3 = CircleBtn.Visible and activeBtnColor or Color3.fromRGB(52, 57, 72)
 	end
 
 	return CapriMacro
 end
-
--- Ví dụ gắn vào GUI Capri của bạn:
--- local MacroController = CapriMacro.Mount({
---     ParentGui = YourCapriScreenGui,
---     Title = "Capri Hub | Macro",
---     StartVisible = false, -- Mở bằng nút tab trong GUI của bạn
--- })
--- YourMacroTabButton.MouseButton1Click:Connect(function()
---     MacroController.ToggleWindow()
--- end)
 
 CapriMacro.Mount({
 	ParentGui = PlayerGui,
