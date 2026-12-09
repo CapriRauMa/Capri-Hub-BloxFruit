@@ -17,6 +17,35 @@ local FRUIT_KEYS = { "Z", "X", "C", "V", "F" }
 local MELEE_KEYS = { "Z", "X", "C" }
 local SHORT_WEAPON_KEYS = { "Z", "X" }
 
+local SEA_EVENT_OPTIONS = {
+	"Shark",
+	"Piranha",
+	"Fish Crew Member",
+	"Terrorshark",
+	"Sea Beast",
+	"Ghost Ship",
+	"Pirate Brigade Ship",
+	"Pirate Grand Brigade Ship",
+	"Pirate Basic Ship",
+}
+
+local SEA_MOB_TO_OPTION = {
+	["Shark"] = "Shark",
+	["Piranha"] = "Piranha",
+	["Fish Crew Member"] = "Fish Crew Member",
+	["Terrorshark"] = "Terrorshark",
+	["SeaBeast1"] = "Sea Beast",
+	["Sea Beast"] = "Sea Beast",
+	["FishBoat"] = "Ghost Ship",
+	["Ghost Ship"] = "Ghost Ship",
+	["PirateBrigade"] = "Pirate Brigade Ship",
+	["Pirate Brigade Ship"] = "Pirate Brigade Ship",
+	["PirateGrandBrigade"] = "Pirate Grand Brigade Ship",
+	["Pirate Grand Brigade Ship"] = "Pirate Grand Brigade Ship",
+	["PirateBasic"] = "Pirate Basic Ship",
+	["Pirate Basic Ship"] = "Pirate Basic Ship",
+}
+
 local function NormalizeLang(val)
 	if type(val) ~= "string" then return nil end
 	local s = string.lower(val)
@@ -71,6 +100,14 @@ local LangPairs = {
 	["Dùng Dragonstorm Đánh Leviathan"] = { vi = "Dùng Dragonstorm Đánh Leviathan", en = "Dragonstorm Leviathan" },
 	["Dừng Khẩn Cấp (Stop All)"] = { vi = "Dừng Khẩn Cấp (Stop All)", en = "Emergency Stop All" },
 	["Xóa Sương Mù (Remove Fog)"] = { vi = "Xóa Sương Mù (Remove Fog)", en = "Remove Fog" },
+	-- Sea Event Translations
+	["Bật Auto Sea Event"] = { vi = "Bật Auto Sea Event", en = "Enable Auto Sea Event" },
+	["Chỉ đánh các mục đã chọn, bỏ qua mục không chọn"] = {
+		vi = "Chỉ đánh các mục đã chọn, bỏ qua mục không chọn",
+		en = "Only fight selected targets, skip unselected ones",
+	},
+	["Chọn Quái / Sự Kiện Biển"] = { vi = "Chọn Quái / Sự Kiện Biển", en = "Select Sea Event Targets" },
+	["Thuyền Lướt Mượt Khi Săn Biển"] = { vi = "Thuyền Lướt Mượt Khi Săn Biển", en = "Smooth Boat Glide" },
 }
 
 local function T(text)
@@ -108,12 +145,13 @@ local Defaults = {
 	TweenSpeed = 350,
 	VisualHitbox = true,
 
-	-- Leviathan Configs
+	-- Leviathan & Boat Smooth Configs
 	AutoLeviathanFull = false,
 	Mode = "Capitán",
 	FollowTarget = "",
 	BoatSpeed = 180,
 	BoatHeight = 100,
+	SmoothBoatGlide = true,
 	PlayerTweenSpeed = 185,
 	LeviathanDestination = "Tiki",
 	ReturnMode = "Boat",
@@ -125,6 +163,10 @@ local Defaults = {
 	RemoveFog = false,
 	FPSBoost = false,
 	AutoFastMode = false,
+
+	-- Sea Event Filter Configs
+	AutoSeaEventEnabled = false,
+	SelectedSeaEvents = { "Sea Beast", "Terrorshark" },
 
 	MeleeMasteryEnabled = false,
 	MeleeSkillHP = 30,
@@ -178,6 +220,27 @@ local function SyncSkillGlobals()
 	_G.FruitSkills = BuildSkillList(_G.FruitSelectedKeys, FRUIT_KEYS)
 end
 
+local function NormalizeSeaEventList(raw)
+	local set = {}
+	if type(raw) == "table" then
+		for k, v in pairs(raw) do
+			if type(k) == "string" and type(v) == "boolean" and v == true then
+				set[k] = true
+			elseif type(v) == "string" and v ~= "" then
+				set[v] = true
+			end
+		end
+	end
+	local clean = {}
+	for _, opt in ipairs(SEA_EVENT_OPTIONS) do
+		if set[opt] then
+			table.insert(clean, opt)
+		end
+	end
+	return clean, set
+end
+
+_G.SelectedSeaEvents = NormalizeSeaEventList(_G.SelectedSeaEvents)
 SyncSkillGlobals()
 
 local function CollectConfig()
@@ -206,11 +269,15 @@ local function LoadConfig()
 		for key, defaultValue in pairs(Defaults) do
 			if decoded[key] ~= nil then
 				if type(defaultValue) == "table" and type(decoded[key]) == "table" then
-					local merged = CloneValue(defaultValue)
-					for k, v in pairs(decoded[key]) do
-						merged[k] = v
+					if key == "SelectedSeaEvents" then
+						_G[key] = NormalizeSeaEventList(decoded[key])
+					else
+						local merged = CloneValue(defaultValue)
+						for k, v in pairs(decoded[key]) do
+							merged[k] = v
+						end
+						_G[key] = merged
 					end
-					_G[key] = merged
 				else
 					_G[key] = decoded[key]
 				end
@@ -427,6 +494,7 @@ local Window = WindUI:CreateWindow({
 
 local MainTab      = Window:Tab({ Title = "Capri Main" })
 local LeviathanTab = Window:Tab({ Title = "Capri Leviathan" })
+local SeaEventTab  = Window:Tab({ Title = "Capri Sea Event" })
 local SettingTab   = Window:Tab({ Title = "Capri Setting" })
 local MasteryTab   = Window:Tab({ Title = "Capri Mastery" })
 
@@ -448,6 +516,8 @@ local currentFarmTarget = nil
 local currentNPCTargetPart = nil
 local lastSkillCast = 0
 local LeviathanStatusText = CurrentLanguage == "English" and "Ready (Idle)" or "Sẵn sàng (Chưa bật)"
+local SeaEventStatusText = CurrentLanguage == "English" and "Idle" or "Chưa bật"
+local activeBoatGlideToken = 0
 
 local function GetChar()
 	return LocalPlayer.Character
@@ -469,6 +539,75 @@ local function IsAliveMob(mob)
 	local hum = mob:FindFirstChildOfClass("Humanoid")
 	local hrp = mob:FindFirstChild("HumanoidRootPart")
 	return hum and hrp and hum.Health > 0
+end
+
+local function IsAliveSeaEntity(entity)
+	if not entity or not entity.Parent then return false end
+	if Players:GetPlayerFromCharacter(entity) then return false end
+	local hpVal = entity:FindFirstChild("Health")
+	if hpVal and hpVal:IsA("ValueBase") and hpVal.Value <= 0 then
+		return false
+	end
+	local hum = entity:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health <= 0 then
+		return false
+	end
+	return (hpVal ~= nil) or (hum ~= nil)
+end
+
+local function GetEntityRoot(entity)
+	if not entity then return nil end
+	return entity:FindFirstChild("HumanoidRootPart")
+		or entity:FindFirstChild("Engine")
+		or entity:FindFirstChild("RootPart")
+		or entity.PrimaryPart
+		or entity:FindFirstChild("Head")
+		or entity:FindFirstChildWhichIsA("BasePart", true)
+end
+
+-- Kiểm tra xem quái/sự kiện biển có nằm trong danh sách được chọn hay không
+local function IsSelectedSeaEvent(entityOrName)
+	local rawName = typeof(entityOrName) == "Instance" and entityOrName.Name or tostring(entityOrName or "")
+	local mappedOption = SEA_MOB_TO_OPTION[rawName]
+	if not mappedOption then
+		return false
+	end
+	local _, selectedSet = NormalizeSeaEventList(_G.SelectedSeaEvents)
+	return selectedSet[mappedOption] == true
+end
+
+local function FindSelectedSeaTarget(maxRange)
+	maxRange = maxRange or 4000
+	local hrp = GetHRP()
+	if not hrp then return nil, nil end
+
+	local bestEntity, bestRoot, bestDist = nil, nil, maxRange
+	local folders = {
+		Workspace:FindFirstChild("SeaBeasts"),
+		Workspace:FindFirstChild("Enemies"),
+		Workspace:FindFirstChild("SeaEvents"),
+	}
+
+	for _, folder in ipairs(folders) do
+		if folder then
+			for _, entity in ipairs(folder:GetChildren()) do
+				-- Bỏ qua hoàn toàn các sự kiện/quái không được chọn
+				if IsSelectedSeaEvent(entity) and IsAliveSeaEntity(entity) then
+					local root = GetEntityRoot(entity)
+					if root and root.Position.Y > -500 then
+						local d = (root.Position - hrp.Position).Magnitude
+						if d < bestDist then
+							bestDist = d
+							bestEntity = entity
+							bestRoot = root
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return bestEntity, bestRoot
 end
 
 local function GetMobHPPercent(mob)
@@ -582,6 +721,7 @@ local function ClearTelePart()
 end
 
 local function StopMovement()
+	activeBoatGlideToken += 1
 	isTweening = false
 	activeAnchorPos = nil
 	currentFarmTarget = nil
@@ -917,7 +1057,7 @@ local function AttackClick()
 	end)
 end
 
--- ==================== DI CHUYỂN & BRING MOBS ====================
+-- ==================== DI CHUYỂN & THUYỀN LƯỚT MƯỢT ====================
 local function HoldStablePosition(desiredPos, lookAtPos)
 	local hrp = GetHRP()
 	local hum = GetHum()
@@ -952,7 +1092,7 @@ local function MoveToCFrame(targetCF, customSpeed)
 	if not (char and hum and hrp and hum.Health > 0) then return end
 
 	local dist = (targetCF.Position - hrp.Position).Magnitude
-	if dist <= 75 and not _G.AutoLeviathanFull then
+	if dist <= 75 and not _G.AutoLeviathanFull and not _G.AutoSeaEventEnabled then
 		if CurrentTween then
 			pcall(function() CurrentTween:Cancel() end)
 			CurrentTween = nil
@@ -990,7 +1130,7 @@ local function MoveToCFrame(targetCF, customSpeed)
 	while isTweening and elapsed < duration do
 		task.wait(0.03)
 		elapsed += 0.03
-		if not (_G.AutoSelected or _G.AutoNear or _G.AutoLeviathanFull) then
+		if not (_G.AutoSelected or _G.AutoNear or _G.AutoLeviathanFull or _G.AutoSeaEventEnabled) then
 			break
 		end
 		local curHRP = GetHRP()
@@ -998,7 +1138,7 @@ local function MoveToCFrame(targetCF, customSpeed)
 			curHRP.AssemblyLinearVelocity = Vector3.zero
 			curHRP.AssemblyAngularVelocity = Vector3.zero
 			curHRP.CFrame = CFrame.new(part.Position)
-			if not _G.AutoLeviathanFull and activeAnchorPos and (curHRP.Position - activeAnchorPos).Magnitude <= 75 then
+			if not (_G.AutoLeviathanFull or _G.AutoSeaEventEnabled) and activeAnchorPos and (curHRP.Position - activeAnchorPos).Magnitude <= 75 then
 				break
 			end
 		end
@@ -1012,8 +1152,94 @@ local function MoveToCFrame(targetCF, customSpeed)
 	ClearTelePart()
 end
 
+local function ApplySmoothBoatPhysics(boat, seat, enabled)
+	if not boat then return end
+	for _, part in ipairs(boat:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if enabled then
+				part.CanCollide = false
+				part.AssemblyAngularVelocity = Vector3.zero
+			end
+		elseif part:IsA("BodyGyro") or part:IsA("AlignOrientation") then
+			if enabled then
+				if part:GetAttribute("_CapriOrigTorque") == nil then
+					part:SetAttribute("_CapriOrigTorque", part.MaxTorque)
+				end
+				part.MaxTorque = Vector3.zero
+			else
+				local orig = part:GetAttribute("_CapriOrigTorque")
+				if orig ~= nil then
+					part.MaxTorque = orig
+				end
+			end
+		end
+	end
+	if seat and seat:IsA("VehicleSeat") then
+		seat.ThrottleFloat = enabled and 1 or 0
+		seat.Throttle = enabled and 1 or 0
+	end
+end
+
+-- Lướt thuyền mượt theo dt (đồng bộ Heartbeat), tự dừng khi gặp mục tiêu được chọn
+local function GlideBoatTo(seat, targetPos, opts)
+	opts = opts or {}
+	local speed = math.max(tonumber(opts.Speed or _G.BoatSpeed) or 180, 40)
+	local height = tonumber(opts.Height or _G.BoatHeight) or 100
+	local arriveDist = opts.ArriveDist or 80
+	local shouldStop = opts.ShouldStop
+
+	if not seat or not seat.Parent then return false end
+	local boat = seat.Parent:IsA("Model") and seat.Parent or nil
+	activeBoatGlideToken += 1
+	local myToken = activeBoatGlideToken
+
+	ApplySmoothBoatPhysics(boat, seat, true)
+
+	local reached = false
+	while myToken == activeBoatGlideToken and seat.Parent do
+		if shouldStop and shouldStop() then
+			break
+		end
+		local hum = GetHum()
+		if not hum or hum.Health <= 0 or hum.SeatPart ~= seat then
+			break
+		end
+
+		local dt = math.clamp(RunService.Heartbeat:Wait(), 0, 0.05)
+		local curPos = seat.Position
+		local flat = Vector3.new(targetPos.X - curPos.X, 0, targetPos.Z - curPos.Z)
+		local dist = flat.Magnitude
+
+		if dist <= arriveDist then
+			reached = true
+			break
+		end
+
+		local dir = flat.Unit
+		local step = math.min(dist, speed * dt)
+		local nextX = curPos.X + dir.X * step
+		local nextZ = curPos.Z + dir.Z * step
+		local nextY = _G.SmoothBoatGlide and height or curPos.Y
+
+		local targetYaw = math.atan2(-dir.X, -dir.Z)
+		local curLook = seat.CFrame.LookVector
+		local curYaw = math.atan2(-curLook.X, -curLook.Z)
+		local diff = ((targetYaw - curYaw + math.pi) % (math.pi * 2)) - math.pi
+		local maxTurn = math.rad(150) * dt
+		local smoothYaw = curYaw + math.clamp(diff, -maxTurn, maxTurn)
+
+		local nextCF = CFrame.new(nextX, nextY, nextZ) * CFrame.Angles(0, smoothYaw, 0)
+		seat.AssemblyLinearVelocity = Vector3.zero
+		seat.AssemblyAngularVelocity = Vector3.zero
+		seat.CFrame = nextCF
+	end
+
+	ApplySmoothBoatPhysics(boat, seat, false)
+	return reached
+end
+
 RunService.Stepped:Connect(function()
-	if _G.AutoSelected or _G.AutoNear or _G.AutoLeviathanFull then
+	if _G.AutoSelected or _G.AutoNear or _G.AutoLeviathanFull or _G.AutoSeaEventEnabled then
 		local char = GetChar()
 		local hrp = GetHRP()
 		if hrp then
@@ -1478,7 +1704,7 @@ do
 	})
 end
 
--- ==================== 4. LEVIATHAN ENGINE & TAB ====================
+-- ==================== 4. LEVIATHAN ENGINE, SMOOTH BOAT & TAB ====================
 local BoatDealerCF = CFrame.new(-16917.1523, 8.59936905, 511.799042)
 local CruiseWP_A   = CFrame.new(-44541.7617, 30.0003204, -1244.8584)
 local CruiseWP_B   = CFrame.new(-90000, 30.0003204, -1244.8584)
@@ -1500,6 +1726,27 @@ local function StopAllLeviathan()
 	LeviathanStatusText = CurrentLanguage == "English" and "Stopped all activities" or "Đã dừng mọi hoạt động"
 	StopMovement()
 	SaveConfig()
+end
+
+local function AttackSelectedSeaEntity(entity, root)
+	if not entity or not root or not entity.Parent then return end
+	while (_G.AutoSeaEventEnabled or (_G.AutoLeviathanFull and _G.HuntFightEvents))
+		and IsSelectedSeaEvent(entity)
+		and IsAliveSeaEntity(entity)
+		and root.Parent
+	do
+		AutoHaki()
+		local hoverPos = root.Position + Vector3.new(0, math.max(tonumber(_G.FarmHeight) or 35, 25), 0)
+		local hrp = GetHRP()
+		if hrp and (hoverPos - hrp.Position).Magnitude > 65 then
+			MoveToCFrame(CFrame.new(hoverPos), _G.PlayerTweenSpeed)
+		else
+			HoldStablePosition(hoverPos, root.Position)
+		end
+		EquipWeapon(GetActiveWeapon())
+		AttackClick()
+		task.wait(0.08)
+	end
 end
 
 local function StartLeviathanLoop()
@@ -1569,14 +1816,12 @@ local function StartLeviathanLoop()
 					return
 				end
 
-				-- 3. Đánh sự kiện biển nếu bật
+				-- 3. Đánh sự kiện biển nếu bật (chỉ đánh mục tiêu đã chọn)
 				if _G.HuntFightEvents then
-					local seaMob = FindNearestMob(1500, nil)
-					if IsAliveMob(seaMob) then
-						LeviathanStatusText = (CurrentLanguage == "English" and "Fighting Sea Event: " or "Đang đánh sự kiện: ") .. seaMob.Name
-						MoveToCFrame(CFrame.new(seaMob.HumanoidRootPart.Position + Vector3.new(0, 35, 0)), _G.PlayerTweenSpeed)
-						EquipWeapon(GetActiveWeapon())
-						AttackClick()
+					local seaEntity, seaRoot = FindSelectedSeaTarget(2500)
+					if seaEntity and seaRoot then
+						LeviathanStatusText = (CurrentLanguage == "English" and "Fighting selected event: " or "Đang đánh mục tiêu đã chọn: ") .. seaEntity.Name
+						AttackSelectedSeaEntity(seaEntity, seaRoot)
 						return
 					end
 				end
@@ -1609,17 +1854,28 @@ local function StartLeviathanLoop()
 							LeviathanStatusText = CurrentLanguage == "English" and "Boarding boat seat..." or "Đang lên ghế lái..."
 							MoveToCFrame(seat.CFrame, _G.PlayerTweenSpeed)
 						elseif seat then
-							LeviathanStatusText = CurrentLanguage == "English" and "Sailing to find Leviathan..." or "Đang lái thuyền tìm Leviathan..."
+							LeviathanStatusText = CurrentLanguage == "English" and "Gliding boat smoothly..." or "Đang lướt thuyền mượt tìm Leviathan..."
 							local targetWP = toB and CruiseWP_B or CruiseWP_A
 							local flat = Vector3.new(targetWP.X - seat.Position.X, 0, targetWP.Z - seat.Position.Z)
-							if flat.Magnitude < 100 then toB = not toB end
-							local dir = flat.Unit
-							local nextPos = seat.Position + dir * ((_G.BoatSpeed or 180) * 0.1)
-							local bHeight = _G.BoatHeight or 100
-							seat.CFrame = CFrame.lookAt(
-								Vector3.new(nextPos.X, bHeight, nextPos.Z),
-								Vector3.new(nextPos.X + dir.X, bHeight, nextPos.Z + dir.Z)
-							)
+							if flat.Magnitude < 100 then
+								toB = not toB
+								targetWP = toB and CruiseWP_B or CruiseWP_A
+							end
+							GlideBoatTo(seat, targetWP.Position, {
+								Speed = _G.BoatSpeed or 180,
+								Height = _G.BoatHeight or 100,
+								ArriveDist = 90,
+								ShouldStop = function()
+									if not _G.AutoLeviathanFull then return true end
+									if _G.HuntFightEvents and FindSelectedSeaTarget(2500) ~= nil then
+										return true
+									end
+									if Workspace:FindFirstChild("Map") and (Workspace.Map:FindFirstChild("FrozenHeart") or Workspace.Map:FindFirstChild("LeviathanGate")) then
+										return true
+									end
+									return false
+								end,
+							})
 						end
 					end
 				else
@@ -1632,10 +1888,60 @@ local function StartLeviathanLoop()
 					end
 				end
 			end)
-			task.wait(0.1)
+			task.wait(0.05)
 		end
 	end)
 end
+
+-- Vòng lặp độc lập cho Tab Capri Sea Event (lướt thuyền tìm & chỉ đánh mục đã chọn, bỏ qua mục không chọn)
+task.spawn(function()
+	local toB = false
+	while task.wait(0.08) do
+		if _G.AutoSeaEventEnabled then
+			pcall(function()
+				local hrp = GetHRP()
+				local hum = GetHum()
+				if not hrp or not hum or hum.Health <= 0 then return end
+
+				local targetEntity, targetRoot = FindSelectedSeaTarget(3500)
+				if targetEntity and targetRoot then
+					SeaEventStatusText = (CurrentLanguage == "English" and "Fighting: " or "Đang đánh: ") .. targetEntity.Name
+					AttackSelectedSeaEntity(targetEntity, targetRoot)
+					return
+				end
+
+				-- Không có mục tiêu đã chọn: tự lướt thuyền qua các mục tiêu không được chọn
+				local boat = GetOwnBoat()
+				local seat = boat and boat:FindFirstChild("VehicleSeat")
+				if seat and hum.SeatPart == seat then
+					SeaEventStatusText = CurrentLanguage == "English"
+						and "Gliding smoothly (skipping unselected)..."
+						or "Đang lướt thuyền mượt (bỏ qua mục không chọn)..."
+					local wp = toB and CruiseWP_B or CruiseWP_A
+					local flat = Vector3.new(wp.X - seat.Position.X, 0, wp.Z - seat.Position.Z)
+					if flat.Magnitude < 120 then
+						toB = not toB
+						wp = toB and CruiseWP_B or CruiseWP_A
+					end
+					GlideBoatTo(seat, wp.Position, {
+						Speed = _G.BoatSpeed or 180,
+						Height = _G.BoatHeight or 100,
+						ArriveDist = 90,
+						ShouldStop = function()
+							return (not _G.AutoSeaEventEnabled) or (FindSelectedSeaTarget(3500) ~= nil)
+						end,
+					})
+				else
+					SeaEventStatusText = CurrentLanguage == "English"
+						and "Waiting for selected Sea Event / boat seat..."
+						or "Đang chờ mục tiêu đã chọn / ngồi ghế thuyền..."
+				end
+			end)
+		else
+			SeaEventStatusText = CurrentLanguage == "English" and "Idle" or "Chưa bật"
+		end
+	end
+end)
 
 -- Xây dựng UI cho Tab Capri Leviathan
 do
@@ -1731,6 +2037,12 @@ do
 		Callback = Bind("BoatHeight", function(v) _G.BoatHeight = tonumber(v) or 100 end),
 	})
 
+	LeviathanTab:Toggle({
+		Title = T("Thuyền Lướt Mượt Khi Săn Biển"),
+		Value = _G.SmoothBoatGlide,
+		Callback = Bind("SmoothBoatGlide"),
+	})
+
 	LeviathanTab:Slider({
 		Title = T("Tốc Độ Bay Leviathan"),
 		Step = 5,
@@ -1786,12 +2098,58 @@ do
 	LeviathanTab:Button({
 		Title = T("Dừng Khẩn Cấp (Stop All)"),
 		Callback = function()
+			_G.AutoSeaEventEnabled = false
 			pcall(function()
 				if LeviFullToggle and LeviFullToggle.Set then
 					LeviFullToggle:Set(false)
 				end
 			end)
 			StopAllLeviathan()
+		end,
+	})
+end
+
+-- Xây dựng UI cho Tab Capri Sea Event
+do
+	local SeaStatusPara = SeaEventTab:Paragraph({
+		Title = "Sea Event Status",
+		Desc = SeaEventStatusText,
+	})
+
+	task.spawn(function()
+		local lastTxt = ""
+		while task.wait(0.4) do
+			if SeaEventStatusText ~= lastTxt then
+				lastTxt = SeaEventStatusText
+				pcall(function()
+					if SeaStatusPara.SetDesc then
+						SeaStatusPara:SetDesc(SeaEventStatusText)
+					end
+				end)
+			end
+		end
+	end)
+
+	SeaEventTab:Toggle({
+		Title = T("Bật Auto Sea Event"),
+		Desc = T("Chỉ đánh các mục đã chọn, bỏ qua mục không chọn"),
+		Value = _G.AutoSeaEventEnabled,
+		Callback = Bind("AutoSeaEventEnabled", function(val)
+			if not val then
+				activeBoatGlideToken += 1
+			end
+		end),
+	})
+
+	SeaEventTab:Dropdown({
+		Title = T("Chọn Quái / Sự Kiện Biển"),
+		Desc = T("Chỉ đánh các mục đã chọn, bỏ qua mục không chọn"),
+		Values = SEA_EVENT_OPTIONS,
+		Value = _G.SelectedSeaEvents,
+		Multi = true,
+		Callback = function(selected)
+			_G.SelectedSeaEvents = NormalizeSeaEventList(selected)
+			SaveConfig()
 		end,
 	})
 end
