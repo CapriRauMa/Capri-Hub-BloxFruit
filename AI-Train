@@ -1,7 +1,18 @@
 -- =========================================================================
--- CAPRI HUB - CAPRIFARM + 3 TABS: LEVIATHAN | COMBAT | PERFECT
--- Giữ toàn bộ logic Farm, Bring, Mastery, Fast Attack, Gun M1, Auto V4,
--- Silent NPC từ caprifarm.txt + tích hợp đầy đủ Leviathan & Perfect.
+-- CAPRI HUB - CAPRIFARM + 3 TABS: LEVIATHAN | COMBAT | PERFECT (FULL)
+-- Bổ sung đầy đủ các tính năng từ caprifarm.txt & levi.txt:
+-- - Leviathan: Full Auto Leviathan (Captain/Follower), Follow Player & Refresh,
+--   Solo Sea Event Farming, Chọn thuyền, Select Sea Events To Fight,
+--   Keep Farming Sea Events, Cruise Return, Leviathan Destination,
+--   Return Method, Ignite Lantern, Auto Respawn/Rebuy, Boat Speed/Height,
+--   Player Move Speed, Bribe Spy & Info Status.
+-- - Combat: Select Weapon, Fast Attack Mode & Mobs, Gun M1 Mobs,
+--   Silent NPC & Max Distance, Dragonstorm For Farming / Vs Leviathan,
+--   Fruit M1, Full Skill Keys (Z/X/C/V/F) cho Melee/Sword/Gun/Fruit.
+-- - Perfect: Auto Buso, Auto Ken, Auto Race V3, Auto Race V4, Auto Fast Mode,
+--   FPS Boost, Remove Fog, Auto Craft Scrolls & Scroll Quality,
+--   Auto Roll Fruit, Auto Store Fruits, Auto Close Gacha UI,
+--   Teleport To Enchant NPC, Reset Stats, Save Config Now.
 -- =========================================================================
 
 local Players = game:GetService("Players")
@@ -21,6 +32,18 @@ local CONFIG_FILE = "Capri_Combat_V4.json"
 local FRUIT_KEYS = { "Z", "X", "C", "V", "F" }
 local MELEE_KEYS = { "Z", "X", "C" }
 local SHORT_WEAPON_KEYS = { "Z", "X" }
+
+local SEA_EVENT_OPTIONS = {
+	"Shark",
+	"Piranha",
+	"Fish Crew Member",
+	"Terrorshark",
+	"Sea Beast",
+	"Ghost Ship",
+	"Pirate Brigade Ship",
+	"Pirate Grand Brigade Ship",
+	"Pirate Basic Ship",
+}
 
 local function NormalizeLang(val)
 	if type(val) ~= "string" then return nil end
@@ -76,6 +99,7 @@ local Defaults = {
 	FastAttackMode = "Mode 2",
 	FastAttackMobs = false,
 	GunM1Mobs = false,
+	FruitM1Mobs = false,
 	AutoV4 = false,
 	Theme = "Dark",
 
@@ -118,11 +142,18 @@ local Defaults = {
 	SoloSeaFarm = false,
 	SoloSeaBoat = "Beast Hunter",
 	HuntFightEvents = false,
+	HuntSelectEvents = {},
 	CruiseReturn = true,
 	LeviathanDestination = "Tiki",
 	ReturnMode = "Boat",
+	IgniteLantern = false,
+	RespawnRebuy = false,
 	BoatSpeed = 180,
 	BoatHeight = 100,
+	PlayerMoveSpeed = 185,
+	DragonGunFarm = false,
+	DragonGunLeviathan = false,
+
 	AutoBuso = true,
 	AutoKen = false,
 	AutoV3 = false,
@@ -133,6 +164,7 @@ local Defaults = {
 	CraftQuality = "None",
 	AutoRandomFruit = false,
 	AutoStoreFruits = false,
+	AutoCloseGachaUI = false,
 }
 
 local function CloneValue(v)
@@ -380,7 +412,7 @@ local Window = WindUI:CreateWindow({
 	Title = "Capri Hub",
 	Author = "Capri · Combat & Farm",
 	Folder = "CapriHubCombat",
-	Size = UDim2.fromOffset(560, 420),
+	Size = UDim2.fromOffset(580, 430),
 	Theme = _G.Theme,
 	HideSearchBar = true,
 	ToggleKey = Enum.KeyCode.G,
@@ -424,6 +456,7 @@ local activeAnchorPos = nil
 local currentFarmTarget = nil
 local currentNPCTargetPart = nil
 local lastSkillCast = 0
+local LeviathanStatusText = "Off"
 
 local function GetChar()
 	return LocalPlayer.Character
@@ -846,7 +879,7 @@ local function HoldStablePosition(desiredPos, lookAtPos)
 	end
 end
 
-local function MoveToCFrame(targetCF)
+local function MoveToCFrame(targetCF, customSpeed)
 	if not targetCF then return end
 	local char = GetChar()
 	local hum = GetHum()
@@ -878,7 +911,7 @@ local function MoveToCFrame(targetCF)
 	end
 
 	isTweening = true
-	local speed = math.max(tonumber(_G.TweenSpeed) or 350, 80)
+	local speed = math.max(tonumber(customSpeed or _G.TweenSpeed) or 350, 60)
 	local duration = math.max(dist / speed, 0.04)
 
 	if CurrentTween then
@@ -1149,7 +1182,7 @@ do
 	})
 end
 
--- ==================== 2. GUN M1 MOBS ====================
+-- ==================== 2. GUN M1 MOBS & DRAGONSTORM ====================
 do
 	local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
 	local ShootGunEvent = Net:WaitForChild("RE/ShootGunEvent")
@@ -1324,7 +1357,10 @@ do
 			task.wait(1)
 		end
 		while task.wait() do
-			if not _G.GunM1Mobs then continue end
+			local useDragon = _G.GunM1Mobs
+				or (_G.AutoLeviathanFull and _G.DragonGunFarm)
+				or (_G.AutoLeviathanFull and _G.DragonGunLeviathan and currentFarmTarget ~= nil)
+			if not useDragon then continue end
 			local char = LocalPlayer.Character
 			local tool = char and char:FindFirstChildOfClass("Tool")
 			if tool and tool.Name == "Dragonstorm" then
@@ -1642,12 +1678,24 @@ AddMasterySection("Sword", "SwordMasteryEnabled", "SwordSkillHP", "SwordSelected
 AddMasterySection("Gun", "GunMasteryEnabled", "GunSkillHP", "GunSelectedKeys", SHORT_WEAPON_KEYS)
 AddMasterySection("Fruit", "FruitMasteryEnabled", "FruitSkillHP", "FruitSelectedKeys", FRUIT_KEYS)
 
--- ==================== 5. TAB LEVIATHAN ====================
+-- ==================== 5. TAB LEVIATHAN (ĐẦY ĐỦ TÍNH NĂNG) ====================
 do
 	local BoatDealerCF = CFrame.new(-16917.1523, 8.59936905, 511.799042)
 	local CruiseWP_A = CFrame.new(-44541.7617, 30.0003204, -1244.8584)
 	local CruiseWP_B = CFrame.new(-90000, 30.0003204, -1244.8584)
 	local CruiseToB = true
+
+	local SEA_EVENT_MOB_MAP = {
+		["Shark"] = "Shark",
+		["Piranha"] = "Piranha",
+		["Fish Crew Member"] = "Fish Crew Member",
+		["Terrorshark"] = "Terrorshark",
+		["Sea Beast"] = "SeaBeast1",
+		["Ghost Ship"] = "FishBoat",
+		["Pirate Brigade Ship"] = "PirateBrigade",
+		["Pirate Grand Brigade Ship"] = "PirateGrandBrigade",
+		["Pirate Basic Ship"] = "PirateBasic",
+	}
 
 	local function FindLeviathanModel()
 		local sb = Workspace:FindFirstChild("SeaBeasts")
@@ -1663,6 +1711,63 @@ do
 			end
 		end
 		return nil
+	end
+
+	local function IsSeaEventAllowed(mobName)
+		local sel = _G.HuntSelectEvents
+		if type(sel) ~= "table" or #sel == 0 then
+			return true
+		end
+		local label = nil
+		for k, v in pairs(SEA_EVENT_MOB_MAP) do
+			if v == mobName then
+				label = k
+				break
+			end
+		end
+		return label ~= nil and table.find(sel, label) ~= nil
+	end
+
+	local function FindSeaEventMob(maxDist)
+		local hrp = GetHRP()
+		if not hrp then return nil end
+		local limit = maxDist or 3500
+		local best, bestDist = nil, limit
+
+		local enemies = Workspace:FindFirstChild("Enemies")
+		if enemies then
+			for _, m in ipairs(enemies:GetChildren()) do
+				if IsAliveMob(m) and IsSeaEventAllowed(m.Name) then
+					for _, v in pairs(SEA_EVENT_MOB_MAP) do
+						if m.Name == v then
+							local d = (m.HumanoidRootPart.Position - hrp.Position).Magnitude
+							if d < bestDist then
+								bestDist, best = d, m
+							end
+							break
+						end
+					end
+				end
+			end
+		end
+
+		local sb = Workspace:FindFirstChild("SeaBeasts")
+		if sb and IsSeaEventAllowed("SeaBeast1") then
+			for _, m in ipairs(sb:GetChildren()) do
+				if string.find(m.Name, "SeaBeast", 1, true) then
+					local part = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+					local hp = m:FindFirstChild("Health")
+					if part and (not hp or not hp:IsA("ValueBase") or hp.Value > 0) then
+						local d = (part.Position - hrp.Position).Magnitude
+						if d < bestDist then
+							bestDist, best = d, m
+						end
+					end
+				end
+			end
+		end
+
+		return best
 	end
 
 	local function GetOwnBoat()
@@ -1697,7 +1802,8 @@ do
 		local hrp = GetHRP()
 		if not hrp then return end
 		if (hrp.Position - BoatDealerCF.Position).Magnitude > 25 then
-			MoveToCFrame(BoatDealerCF)
+			LeviathanStatusText = "Buying Boat..."
+			MoveToCFrame(BoatDealerCF, _G.PlayerMoveSpeed)
 		end
 		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 		local commF = remotes and remotes:FindFirstChild("CommF_")
@@ -1713,7 +1819,7 @@ do
 		local seat = boat and boat:FindFirstChild("VehicleSeat")
 		if not (hum and seat) then return false end
 		if hum.SeatPart == seat then return true end
-		MoveToCFrame(seat.CFrame + Vector3.new(0, 2, 0))
+		MoveToCFrame(seat.CFrame + Vector3.new(0, 2, 0), _G.PlayerMoveSpeed)
 		pcall(function()
 			seat:Sit(hum)
 		end)
@@ -1742,37 +1848,64 @@ do
 		end
 	end
 
+	local function FightSeaMonster(model, heightOffset)
+		if not model or not model.Parent then return end
+		currentFarmTarget = model
+		local part = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+		if not part then return end
+		local hoverPos = part.Position + Vector3.new(0, heightOffset or 55, 0)
+		activeAnchorPos = part.Position
+		MoveToCFrame(CFrame.new(hoverPos), _G.PlayerMoveSpeed)
+		HoldStablePosition(hoverPos, part.Position)
+		if not TryMasterySkills(model) then
+			EquipWeapon(GetActiveWeapon())
+			AttackClick()
+		end
+	end
+
 	task.spawn(function()
 		while task.wait(0.1) do
-			if not _G.AutoLeviathanFull then continue end
+			if not _G.AutoLeviathanFull then
+				LeviathanStatusText = "Off"
+				continue
+			end
 			pcall(function()
 				AutoHaki()
+				if _G.IgniteLantern then
+					local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+					local commF = remotes and remotes:FindFirstChild("CommF_")
+					if commF then pcall(function() commF:InvokeServer("IgniteLantern") end) end
+				end
+
 				local lv = FindLeviathanModel()
 				if lv then
-					currentFarmTarget = lv
-					local part = lv:FindFirstChild("HumanoidRootPart") or lv.PrimaryPart or lv:FindFirstChildWhichIsA("BasePart")
-					if part then
-						local hoverPos = part.Position + Vector3.new(0, 65, 0)
-						activeAnchorPos = part.Position
-						MoveToCFrame(CFrame.new(hoverPos))
-						HoldStablePosition(hoverPos, part.Position)
-						if not TryMasterySkills(lv) then
-							EquipWeapon(GetActiveWeapon())
-							AttackClick()
-						end
-					end
+					LeviathanStatusText = "Fighting Leviathan"
+					FightSeaMonster(lv, 65)
 					return
+				end
+
+				if _G.HuntFightEvents or _G.SoloSeaFarm then
+					local seaMob = FindSeaEventMob(3500)
+					if seaMob then
+						LeviathanStatusText = "Sea Event: " .. tostring(seaMob.Name)
+						FightSeaMonster(seaMob, 45)
+						return
+					end
 				end
 
 				if _G.LeviathanMode == "Follower" then
 					local capBoat = GetFollowBoat()
 					if capBoat and capBoat:FindFirstChild("VehicleSeat") then
+						LeviathanStatusText = "Following Boat (" .. tostring(_G.FollowTarget) .. ")"
 						SitInBoat(capBoat)
 					else
 						local capPlr = Players:FindFirstChild(_G.FollowTarget or "")
 						local capHRP = capPlr and capPlr.Character and capPlr.Character:FindFirstChild("HumanoidRootPart")
 						if capHRP then
-							MoveToCFrame(capHRP.CFrame + Vector3.new(0, 35, 0))
+							LeviathanStatusText = "Following Player (" .. tostring(_G.FollowTarget) .. ")"
+							MoveToCFrame(capHRP.CFrame + Vector3.new(0, 35, 0), _G.PlayerMoveSpeed)
+						else
+							LeviathanStatusText = "Waiting Follow Target"
 						end
 					end
 				else
@@ -1783,6 +1916,7 @@ do
 						boat = GetOwnBoat()
 					end
 					if boat then
+						LeviathanStatusText = "Sailing (" .. tostring(_G.LeviathanDestination) .. ")"
 						SitInBoat(boat)
 						SailCruise(boat)
 					end
@@ -1790,6 +1924,36 @@ do
 			end)
 		end
 	end)
+
+	local FollowPlayerDropdown = nil
+	local function GetOnlinePlayerNames()
+		local names = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= LocalPlayer then
+				table.insert(names, p.Name)
+			end
+		end
+		table.sort(names)
+		if #names == 0 then table.insert(names, "None") end
+		return names
+	end
+
+	local function RefreshFollowPlayers()
+		local names = GetOnlinePlayerNames()
+		if _G.FollowTarget == "" or not table.find(names, _G.FollowTarget) then
+			_G.FollowTarget = names[1]
+		end
+		if FollowPlayerDropdown then
+			pcall(function()
+				if FollowPlayerDropdown.Refresh then
+					FollowPlayerDropdown:Refresh(names, _G.FollowTarget)
+				elseif FollowPlayerDropdown.SetValues then
+					FollowPlayerDropdown:SetValues(names)
+					FollowPlayerDropdown:Set(_G.FollowTarget)
+				end
+			end)
+		end
+	end
 
 	LeviathanTab:Toggle({
 		Title = "Full Auto Leviathan",
@@ -1802,10 +1966,22 @@ do
 	})
 
 	LeviathanTab:Dropdown({
-		Title = "Leviathan Mode",
+		Title = "Mode Select",
 		Values = { "Captain", "Follower" },
 		Value = _G.LeviathanMode,
 		Callback = Bind("LeviathanMode"),
+	})
+
+	FollowPlayerDropdown = LeviathanTab:Dropdown({
+		Title = "Follow Player",
+		Values = GetOnlinePlayerNames(),
+		Value = (_G.FollowTarget ~= "" and _G.FollowTarget) or GetOnlinePlayerNames()[1],
+		Callback = Bind("FollowTarget"),
+	})
+
+	LeviathanTab:Button({
+		Title = "Refresh Player List",
+		Callback = RefreshFollowPlayers,
 	})
 
 	LeviathanTab:Toggle({
@@ -1822,9 +1998,17 @@ do
 	})
 
 	LeviathanTab:Toggle({
-		Title = "Keep Farming Sea Events",
+		Title = "Keep Farming Sea Events When CD Is Ready",
 		Value = _G.HuntFightEvents,
 		Callback = Bind("HuntFightEvents"),
+	})
+
+	LeviathanTab:Dropdown({
+		Title = "Select Sea Events To Fight",
+		Values = SEA_EVENT_OPTIONS,
+		Multi = true,
+		Value = _G.HuntSelectEvents,
+		Callback = Bind("HuntSelectEvents"),
 	})
 
 	LeviathanTab:Toggle({
@@ -1847,6 +2031,18 @@ do
 		Callback = Bind("ReturnMode"),
 	})
 
+	LeviathanTab:Toggle({
+		Title = "Ignite Lantern",
+		Value = _G.IgniteLantern,
+		Callback = Bind("IgniteLantern"),
+	})
+
+	LeviathanTab:Toggle({
+		Title = "Auto Respawn / Rebuy Boat",
+		Value = _G.RespawnRebuy,
+		Callback = Bind("RespawnRebuy"),
+	})
+
 	LeviathanTab:Slider({
 		Title = "Boat Speed",
 		Step = 5,
@@ -1861,6 +2057,13 @@ do
 		Callback = Bind("BoatHeight", function(v) _G.BoatHeight = tonumber(v) or 100 end),
 	})
 
+	LeviathanTab:Slider({
+		Title = "Player Move Speed",
+		Step = 5,
+		Value = { Min = 60, Max = 500, Default = math.clamp(tonumber(_G.PlayerMoveSpeed) or 185, 60, 500) },
+		Callback = Bind("PlayerMoveSpeed", function(v) _G.PlayerMoveSpeed = tonumber(v) or 185 end),
+	})
+
 	LeviathanTab:Button({
 		Title = "Bribe Spy (InfoLeviathan)",
 		Callback = function()
@@ -1871,10 +2074,53 @@ do
 			end
 		end,
 	})
+
+	LeviathanTab:Button({
+		Title = "Stop All Navigation & Auto",
+		Callback = function()
+			_G.AutoLeviathanFull = false
+			_G.SoloSeaFarm = false
+			LeviathanStatusText = "Stopped"
+			StopMovement()
+			SaveConfig()
+		end,
+	})
 end
 
--- ==================== 6. TAB COMBAT ====================
+-- ==================== 6. TAB COMBAT (ĐẦY ĐỦ TÍNH NĂNG) ====================
 do
+	task.spawn(function()
+		while task.wait(0.08) do
+			if _G.FruitM1Mobs then
+				pcall(function()
+					local char = GetChar()
+					local hrp = GetHRP()
+					if not (char and hrp) then return end
+					for _, tool in ipairs(char:GetChildren()) do
+						if tool:IsA("Tool") and tool.ToolTip == "Blox Fruit" then
+							local clickRemote = tool:FindFirstChild("LeftClickRemote")
+							if clickRemote then
+								local tgt = currentNPCTargetPart or FindNearestMob(450, nil)
+								local targetPos = (tgt and tgt:IsA("BasePart") and tgt.Position)
+									or (tgt and tgt:FindFirstChild("HumanoidRootPart") and tgt.HumanoidRootPart.Position)
+								if targetPos then
+									local dir = (targetPos - hrp.Position)
+									if dir.Magnitude > 0.01 then
+										clickRemote:FireServer(Vector3.new(dir.Unit.X, dir.Unit.Y, dir.Unit.Z), 1, true)
+									end
+								else
+									AttackClick()
+								end
+							else
+								AttackClick()
+							end
+						end
+					end
+				end)
+			end
+		end
+	end)
+
 	CombatTab:Dropdown({
 		Title = "Select Weapon",
 		Values = { "Melee", "Sword", "Gun", "Blox Fruit" },
@@ -1899,6 +2145,24 @@ do
 		Title = "Gun M1 Mobs (Dragonstorm)",
 		Value = _G.GunM1Mobs,
 		Callback = Bind("GunM1Mobs"),
+	})
+
+	CombatTab:Toggle({
+		Title = "Fruit M1",
+		Value = _G.FruitM1Mobs,
+		Callback = Bind("FruitM1Mobs"),
+	})
+
+	CombatTab:Toggle({
+		Title = "Dragonstorm For Farming",
+		Value = _G.DragonGunFarm,
+		Callback = Bind("DragonGunFarm"),
+	})
+
+	CombatTab:Toggle({
+		Title = "Dragonstorm Vs Leviathan",
+		Value = _G.DragonGunLeviathan,
+		Callback = Bind("DragonGunLeviathan"),
 	})
 
 	CombatTab:Toggle({
@@ -1936,8 +2200,27 @@ do
 	end
 end
 
--- ==================== 7. TAB PERFECT ====================
+-- ==================== 7. TAB PERFECT (ĐẦY ĐỦ TÍNH NĂNG) ====================
 do
+	local CRAFT_QUALITY_KEYS = {
+		["Common Scroll"] = "CommonScroll",
+		["Rare Scroll"] = "RareScroll",
+		["Legendary Scroll"] = "LegendaryScroll",
+		["Mythical Scroll"] = "MythicalScroll",
+	}
+
+	local function ApplyAutoFastModeNow()
+		pcall(function()
+			for _, item in ipairs(Workspace:GetDescendants()) do
+				if item:IsA("BasePart") then
+					item.Material = Enum.Material.SmoothPlastic
+				elseif item:IsA("Texture") then
+					item:Destroy()
+				end
+			end
+		end)
+	end
+
 	local function ApplyFPSBoostNow()
 		pcall(function()
 			settings().Rendering.QualityLevel = "Level01"
@@ -1986,6 +2269,35 @@ do
 					end
 				end)
 			end
+			if _G.AutoCloseGachaUI then
+				pcall(function()
+					local gui = LocalPlayer:FindFirstChild("PlayerGui")
+					local main = gui and gui:FindFirstChild("Main")
+					if main then
+						for _, child in ipairs(main:GetChildren()) do
+							if string.find(string.lower(child.Name), "gacha", 1, true) and child:IsA("GuiObject") and child.Visible then
+								child.Visible = false
+							end
+						end
+					end
+				end)
+			end
+		end
+	end)
+
+	task.spawn(function()
+		while task.wait(5) do
+			if _G.AutoCraftScrolls and _G.CraftQuality and _G.CraftQuality ~= "None" then
+				pcall(function()
+					local craftKey = CRAFT_QUALITY_KEYS[_G.CraftQuality] or _G.CraftQuality
+					local rf = ReplicatedStorage:FindFirstChild("Modules")
+						and ReplicatedStorage.Modules:FindFirstChild("Net")
+						and ReplicatedStorage.Modules.Net:FindFirstChild("RF/Craft")
+					if rf then
+						rf:InvokeServer("Craft", craftKey, 1, {})
+					end
+				end)
+			end
 		end
 	end)
 
@@ -2029,6 +2341,14 @@ do
 	})
 
 	PerfectTab:Toggle({
+		Title = "Auto Fast Mode",
+		Value = _G.AutoFastMode,
+		Callback = Bind("AutoFastMode", function(val)
+			if val then ApplyAutoFastModeNow() end
+		end),
+	})
+
+	PerfectTab:Toggle({
 		Title = "FPS Boost",
 		Value = _G.FPSBoost,
 		Callback = Bind("FPSBoost", function(val)
@@ -2050,6 +2370,19 @@ do
 	})
 
 	PerfectTab:Toggle({
+		Title = "Auto Craft Scrolls",
+		Value = _G.AutoCraftScrolls,
+		Callback = Bind("AutoCraftScrolls"),
+	})
+
+	PerfectTab:Dropdown({
+		Title = "Scroll Quality",
+		Values = { "None", "Common Scroll", "Rare Scroll", "Legendary Scroll", "Mythical Scroll" },
+		Value = _G.CraftQuality,
+		Callback = Bind("CraftQuality"),
+	})
+
+	PerfectTab:Toggle({
 		Title = "Auto Roll Fruit",
 		Value = _G.AutoRandomFruit,
 		Callback = Bind("AutoRandomFruit"),
@@ -2061,10 +2394,16 @@ do
 		Callback = Bind("AutoStoreFruits"),
 	})
 
+	PerfectTab:Toggle({
+		Title = "Auto Close Gacha UI",
+		Value = _G.AutoCloseGachaUI,
+		Callback = Bind("AutoCloseGachaUI"),
+	})
+
 	PerfectTab:Button({
 		Title = "Teleport To Enchant NPC",
 		Callback = function()
-			MoveToCFrame(CFrame.new(-15906.6494, 483.391998, 945.215027))
+			MoveToCFrame(CFrame.new(-15906.6494, 483.391998, 945.215027), _G.PlayerMoveSpeed)
 		end,
 	})
 
