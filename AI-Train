@@ -11,12 +11,14 @@ local CoreGui = game:GetService("CoreGui")
 local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
-local CONFIG_FILE = "Capri_Combat_Leviathan_V6.json"
+local CONFIG_FILE = "Capri_Combat_Leviathan_V8.json"
 
 local ALL_SKILL_KEYS = { "Z", "X", "C", "V", "F" }
 local FRUIT_KEYS = { "Z", "X", "C", "V", "F" }
 local MELEE_KEYS = { "Z", "X", "C" }
 local SHORT_WEAPON_KEYS = { "Z", "X" }
+
+local BOAT_MAX_DISTANCE_RESET = 1000
 
 local BOAT_SHOP_LIST = {
 	"Beast Hunter",
@@ -131,17 +133,22 @@ local LangPairs = {
 	-- Sea Event
 	["Sail Boat"] = { vi = "Sail Boat", en = "Sail Boat" },
 	["Farm Sea Event"] = { vi = "Farm Sea Event", en = "Farm Sea Event" },
+	["Fruit M1 Sea Event"] = { vi = "Fruit M1 Sea Event", en = "Fruit M1 Sea Event" },
 	["Chọn Vùng Biển (Zone)"] = { vi = "Chọn Vùng Biển (Zone)", en = "Select Sea Zone" },
 	["Chọn Quái / Sự Kiện Biển"] = { vi = "Chọn Quái / Sự Kiện Biển", en = "Select Sea Events" },
 	["Farm Sea Event Dragonstorm"] = { vi = "Farm Sea Event Dragonstorm", en = "Farm Sea Event Dragonstorm" },
 	["Độ Cao Farm Sea Event"] = { vi = "Độ Cao Farm Sea Event", en = "Sea Event Farm Height" },
 	["Chọn Thuyền Để Mua"] = { vi = "Chọn Thuyền Để Mua", en = "Select Boat To Buy" },
-	["Tự Reset Khi Mất Thuyền"] = { vi = "Tự Reset Khi Mất Thuyền", en = "Auto Reset When Boat Lost" },
+	["Tự Reset Khi Mất / Xa Thuyền (>1000m)"] = {
+		vi = "Tự Reset Khi Mất / Xa Thuyền (>1000m)",
+		en = "Auto Reset When Boat Lost / >1000m",
+	},
 	["Chế Độ Ngồi Thuyền"] = { vi = "Chế Độ Ngồi Thuyền", en = "Boat Seat Mode" },
 	["Ngồi Thuyền Ngay"] = { vi = "Ngồi Thuyền Ngay", en = "Sit In Boat Now" },
 	-- Setting Sea Event theo vũ khí
 	["Bật Tung Chiêu Sea Event"] = { vi = "Bật Tung Chiêu Sea Event", en = "Enable Sea Event Skills" },
 	["Dùng Chiêu "] = { vi = "Dùng Chiêu ", en = "Use Skills " },
+	["Tự Động Lưu Cấu Hình"] = { vi = "Tự Động Lưu Cấu Hình", en = "Auto Save Config" },
 }
 
 local function T(text)
@@ -154,6 +161,7 @@ end
 
 local Defaults = {
 	Language = CurrentLanguage,
+	AutoSaveConfig = true,
 	FastAttackMode = "Mode 2",
 	FastAttackMobs = false,
 	GunM1Mobs = false,
@@ -190,10 +198,11 @@ local Defaults = {
 	PlayerTweenSpeed = 200,
 	LeviathanTailDamageThreshold = 20000,
 
-	-- Sea Event & Boat Configs
+	-- Sea Event & Boat Configs (mặc định Sail Boat ra Zone 6 & Fruit M1 Sea Event)
 	SailBoatEnabled = false,
 	FarmSeaEventEnabled = false,
-	SeaZone = "Zone 1",
+	FruitM1SeaEvent = true,
+	SeaZone = "Zone 6",
 	SelectedSeaEvents = { "Sea Beast", "Terrorshark" },
 	FarmSeaEventDragonstorm = false,
 	SeaEventFarmHeight = 35,
@@ -300,7 +309,10 @@ local function CollectConfig()
 	return data
 end
 
-local function SaveConfig()
+local function SaveConfig(force)
+	if not force and _G.AutoSaveConfig == false then
+		return
+	end
 	if typeof(writefile) ~= "function" then return end
 	pcall(function()
 		writefile(CONFIG_FILE, HttpService:JSONEncode(CollectConfig()))
@@ -422,7 +434,7 @@ local function PlayWelcomeSplash()
 	badge.TextXAlignment = Enum.TextXAlignment.Left
 	badge.TextColor3 = Color3.fromRGB(70, 245, 135)
 	badge.TextTransparency = 1
-	badge.Text = CurrentLanguage == "English" and "CAPRI HUB · COMBAT, SEA & LEVIATHAN" or "CAPRI HUB · CHIẾN ĐẤU, BIỂN & LEVIATHAN"
+	badge.Text = CurrentLanguage == "English" and "CAPRI HUB · MOB FARM & SEA EVENT" or "CAPRI HUB · FARM QUÁI & SEA EVENT"
 	badge.Parent = card
 
 	local title = Instance.new("TextLabel")
@@ -519,7 +531,7 @@ WindUI:SetTheme(_G.Theme)
 
 local Window = WindUI:CreateWindow({
 	Title = "Capri Hub",
-	Author = "Capri · Combat, Sea & Leviathan",
+	Author = "Capri · Mob Farm & Sea Event",
 	Folder = "CapriHubCombat",
 	Size = UDim2.fromOffset(550, 415),
 	Theme = _G.Theme,
@@ -553,7 +565,7 @@ local function Bind(key, callback)
 		if callback then
 			callback(value)
 		end
-		SaveConfig()
+		SaveConfig(false)
 	end
 end
 
@@ -842,6 +854,15 @@ end
 local function DoRemoveFog()
 	local layers = Lighting:FindFirstChild("LightingLayers")
 	if layers then layers:Destroy() end
+	pcall(function()
+		Lighting.FogEnd = 100000
+		Lighting.FogStart = 100000
+		for _, v in ipairs(Lighting:GetDescendants()) do
+			if v:IsA("Atmosphere") then
+				v.Density = 0
+			end
+		end
+	end)
 end
 
 local function ApplyFPSBoost()
@@ -987,7 +1008,6 @@ local function AutoHaki()
 	end
 end
 
--- Auto V3 & Auto Ken Loop
 task.spawn(function()
 	while task.wait(1) do
 		if _G.AutoV3 then
@@ -1032,6 +1052,16 @@ local function GetActiveWeapon()
 	return GetWeaponByType(wType) or wType
 end
 
+local function GetSeaEventWeapon()
+	if _G.FruitM1SeaEvent then
+		local fruitTool = GetWeaponByType("Blox Fruit")
+		if fruitTool then
+			return fruitTool
+		end
+	end
+	return GetActiveWeapon()
+end
+
 local function EquipWeapon(weaponName)
 	if not weaponName then return end
 	local char = GetChar()
@@ -1067,7 +1097,6 @@ local function PressSkillKey(keyStr)
 	end)
 end
 
--- Tung skill Sea Event chia theo từng loại vũ khí
 local function CastSeaEventSkillsByWeapon()
 	if not _G.SeaEventSkillEnabled then return end
 	if UserInputService:GetFocusedTextBox() then return end
@@ -1304,6 +1333,23 @@ local function MoveToCFrame(targetCF, customSpeed)
 	ClearTelePart()
 end
 
+local function LeaveBoatSeatIfSeated()
+	local hum = GetHum()
+	local hrp = GetHRP()
+	if not hum then return end
+	if hum.SeatPart then
+		pcall(function()
+			hum.Sit = false
+		end)
+		task.wait(0.08)
+		if hum.SeatPart and hrp then
+			pcall(function()
+				hrp.CFrame = hrp.CFrame + Vector3.new(0, 8, 0)
+			end)
+		end
+	end
+end
+
 local function GetOwnBoat()
 	local boats = Workspace:FindFirstChild("Boats")
 	if not boats then return nil end
@@ -1389,16 +1435,29 @@ local function BuySelectedBoatNow()
 	return false
 end
 
-local function ResetCharacterForBoat()
+local function TriggerBoatResetAndRebuy(reasonLabel)
 	local now = os.clock()
 	if now - lastBoatResetClock < 6 then return end
 	lastBoatResetClock = now
-	local char = GetChar()
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and hum.Health > 0 then
-		pcall(function()
-			hum.Health = 0
-		end)
+	lastKnownOwnBoat = nil
+
+	SeaEventStatusText = (CurrentLanguage == "English"
+		and ("Boat reset (" .. reasonLabel .. "). Rebuying " .. tostring(_G.SelectedBoatToBuy) .. "...")
+		or ("Reset do " .. reasonLabel .. ". Đang mua lại " .. tostring(_G.SelectedBoatToBuy) .. "..."))
+
+	if _G.ResetOnBoatLost then
+		local char = GetChar()
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 then
+			pcall(function()
+				hum.Health = 0
+			end)
+		end
+		task.wait(2.5)
+	end
+
+	if _G.SailBoatEnabled or _G.FarmSeaEventEnabled then
+		BuySelectedBoatNow()
 	end
 end
 
@@ -1430,8 +1489,7 @@ local function ApplySmoothBoatPhysics(boat, seat, enabled)
 	end
 end
 
--- Sail Boat đi thẳng theo hướng mũi thuyền hiện tại
-local function SailAlongBoatBow(seat, height, speed, dt, shouldStop)
+local function SailInfiniteForward(seat, height, speed, dt, shouldStop)
 	if shouldStop and shouldStop() then
 		return "STOPPED"
 	end
@@ -1440,10 +1498,10 @@ local function SailAlongBoatBow(seat, height, speed, dt, shouldStop)
 		return "DISMOUNTED"
 	end
 
+	local z6 = SEA_ZONE_POSITIONS["Zone 6"]
 	local curPos = seat.Position
-	local look = seat.CFrame.LookVector
-	local flatLook = Vector3.new(look.X, 0, look.Z)
-	local dir = flatLook.Magnitude > 0.05 and flatLook.Unit or Vector3.new(-1, 0, 0)
+	local flat = Vector3.new(z6.X - curPos.X, 0, z6.Z - curPos.Z)
+	local dir = flat.Magnitude > 5 and flat.Unit or Vector3.new(-1, 0, 0)
 	local nextY = tonumber(height) or 100
 
 	local nextX = curPos.X + dir.X * speed * dt
@@ -1491,26 +1549,26 @@ local function GlideBoatStepToPos(seat, goalXZ, height, speed, dt, shouldStop)
 	return "MOVING"
 end
 
--- Theo dõi khi mất thuyền của bản thân: tự reset nếu bật rồi mua lại thuyền mới
+-- Theo dõi khi mất thuyền hoặc khoảng cách vượt quá 1,000m để reset & mua lại thuyền mới
 task.spawn(function()
 	while task.wait(0.6) do
-		local boat = GetOwnBoat()
-		if boat then
-			lastKnownOwnBoat = boat
-		elseif lastKnownOwnBoat and (_G.SailBoatEnabled or _G.FarmSeaEventEnabled) then
-			lastKnownOwnBoat = nil
-			if _G.ResetOnBoatLost then
-				SeaEventStatusText = CurrentLanguage == "English"
-					and "Boat lost! Resetting character to rebuy boat..."
-					or "Mất thuyền! Đang reset nhân vật để mua thuyền mới..."
-				ResetCharacterForBoat()
-				task.wait(2.5)
+		if _G.SailBoatEnabled or _G.FarmSeaEventEnabled then
+			local hrp = GetHRP()
+			local ownBoat = GetOwnBoat()
+			if ownBoat then
+				lastKnownOwnBoat = ownBoat
+			elseif lastKnownOwnBoat then
+				TriggerBoatResetAndRebuy("lost boat")
+				continue
 			end
-			if _G.SailBoatEnabled or _G.FarmSeaEventEnabled then
-				SeaEventStatusText = CurrentLanguage == "English"
-					and ("Rebuying boat: " .. tostring(_G.SelectedBoatToBuy))
-					or ("Đang mua lại thuyền: " .. tostring(_G.SelectedBoatToBuy))
-				BuySelectedBoatNow()
+
+			local activeBoat = ownBoat or GetTargetBoatByMode()
+			local boatRoot = activeBoat and (activeBoat:FindFirstChild("VehicleSeat") or activeBoat.PrimaryPart or activeBoat:FindFirstChildWhichIsA("BasePart", true))
+			if hrp and boatRoot then
+				local distFromBoat = (hrp.Position - boatRoot.Position).Magnitude
+				if distFromBoat > BOAT_MAX_DISTANCE_RESET then
+					TriggerBoatResetAndRebuy("distance > 1000m")
+				end
 			end
 		end
 	end
@@ -1887,7 +1945,7 @@ do
 	})
 end
 
--- ==================== 4. LEVIATHAN (TÌM, ĐÁNH, ĐỔI ĐUÔI 20K, SÚNG MÓC TIM & KÉO VỀ TIKI/HYDRA) ====================
+-- ==================== 4. LEVIATHAN ====================
 local LeviCruiseWP_A = Vector3.new(-44541.7617, 100, -1244.8584)
 local LeviCruiseWP_B = Vector3.new(-90000, 100, -1244.8584)
 
@@ -1992,7 +2050,6 @@ local function FindHeartOrHarpoonSeat()
 	return bestSeat, bestPart
 end
 
--- Bộ đếm damage 20,000 cho từng đuôi/đoạn Leviathan
 task.spawn(function()
 	local lastSegKey = nil
 	local lastHP = nil
@@ -2051,7 +2108,6 @@ task.spawn(function()
 	end
 end)
 
--- Vòng lặp Auto Tìm Leviathan
 task.spawn(function()
 	local toB = true
 	while task.wait(0.05) do
@@ -2100,7 +2156,6 @@ task.spawn(function()
 	end
 end)
 
--- Vòng lặp Auto Đánh Leviathan
 task.spawn(function()
 	while task.wait(0.06) do
 		if _G.AutoAttackLeviathan then
@@ -2144,7 +2199,6 @@ task.spawn(function()
 	end
 end)
 
--- Vòng lặp Tự động bắn tim & ngồi vào súng móc bắn tim Leviathan
 task.spawn(function()
 	while task.wait(0.12) do
 		if _G.AutoHeartHarpoonShoot then
@@ -2183,7 +2237,6 @@ task.spawn(function()
 	end
 end)
 
--- Vòng lặp Tự động kéo tim về Hydra / Tiki
 task.spawn(function()
 	while task.wait(0.1) do
 		if _G.AutoPullHeart then
@@ -2230,6 +2283,7 @@ local function RunSeaMovementStep(dt, shouldStop)
 		or boat:FindFirstChildWhichIsA("Seat", true)
 	local height = tonumber(_G.BoatHeight) or 100
 	local speed = tonumber(_G.BoatSpeed) or 190
+	local zoneName = _G.SeaZone or "Zone 6"
 
 	if seat and hum.SeatPart ~= seat then
 		SeaEventStatusText = (CurrentLanguage == "English" and "Sitting into boat (" or "Đang ngồi vào thuyền (") .. tostring(_G.BoatSitMode) .. ")..."
@@ -2239,10 +2293,29 @@ local function RunSeaMovementStep(dt, shouldStop)
 
 	if seat and hum.SeatPart == seat then
 		ApplySmoothBoatPhysics(boat, seat, true)
-		SeaEventStatusText = CurrentLanguage == "English"
-			and "Sail Boat along bow direction (skipping Sea Events)..."
-			or "Đang Sail Boat thẳng theo mũi thuyền (bỏ qua mọi Sea Event)..."
-		SailAlongBoatBow(seat, height, speed, dt, shouldStop)
+		if zoneName == "Vô tận" or zoneName == "Infinite" then
+			SeaEventStatusText = CurrentLanguage == "English"
+				and "Sailing toward Zone 6 infinitely..."
+				or "Đang Sail Boat thẳng ra hướng Zone 6..."
+			SailInfiniteForward(seat, height, speed, dt, shouldStop)
+		else
+			local goalPos = SEA_ZONE_POSITIONS[zoneName] or SEA_ZONE_POSITIONS["Zone 6"]
+			local flatToGoal = Vector3.new(goalPos.X - seat.Position.X, 0, goalPos.Z - seat.Position.Z)
+			if flatToGoal.Magnitude > 260 then
+				SeaEventStatusText = (CurrentLanguage == "English" and "Sailing to " or "Đang Sail Boat tới ") .. zoneName
+				GlideBoatStepToPos(seat, goalPos, height, speed, dt, shouldStop)
+			else
+				local angle = (os.clock() * 0.65) % (math.pi * 2)
+				local radius = 240
+				local orbitGoal = Vector3.new(
+					goalPos.X + math.cos(angle) * radius,
+					height,
+					goalPos.Z + math.sin(angle) * radius
+				)
+				SeaEventStatusText = (CurrentLanguage == "English" and "Circling in " or "Đang chạy vòng tròn tại ") .. zoneName
+				GlideBoatStepToPos(seat, orbitGoal, height, speed, dt, shouldStop)
+			end
+		end
 		return true
 	end
 
@@ -2253,6 +2326,9 @@ local function FarmSeaEventStep(entity, root)
 	if not entity or not root or not entity.Parent then return end
 	local hrp = GetHRP()
 	if not hrp then return end
+
+	-- Tự động rời ghế lái để farm Sea Event
+	LeaveBoatSeatIfSeated()
 
 	AutoHaki()
 	local farmH = math.max(tonumber(_G.SeaEventFarmHeight) or 35, 10)
@@ -2268,7 +2344,7 @@ local function FarmSeaEventStep(entity, root)
 		EquipWeapon("Dragonstorm")
 		FireDragonstormAtTarget(root)
 	else
-		EquipWeapon(GetActiveWeapon())
+		EquipWeapon(GetSeaEventWeapon())
 		AttackClick()
 	end
 
@@ -2377,45 +2453,6 @@ do
 		Value = _G.HeartPullDestination,
 		Callback = Bind("HeartPullDestination"),
 	})
-
-	LeviathanTab:Slider({
-		Title = T("Tốc Độ Thuyền"),
-		Step = 5,
-		Value = { Min = 50, Max = 500, Default = math.clamp(tonumber(_G.BoatSpeed) or 190, 50, 500) },
-		Callback = function(v)
-			local num = tonumber(v) or 190
-			if _G.BoatSpeed ~= num then
-				_G.BoatSpeed = num
-				SaveConfig()
-			end
-		end,
-	})
-
-	LeviathanTab:Slider({
-		Title = T("Độ Cao Thuyền"),
-		Step = 5,
-		Value = { Min = 30, Max = 500, Default = math.clamp(tonumber(_G.BoatHeight) or 100, 30, 500) },
-		Callback = function(v)
-			local num = tonumber(v) or 100
-			if _G.BoatHeight ~= num then
-				_G.BoatHeight = num
-				SaveConfig()
-			end
-		end,
-	})
-
-	LeviathanTab:Slider({
-		Title = T("Tốc Độ Bay Leviathan"),
-		Step = 5,
-		Value = { Min = 50, Max = 500, Default = math.clamp(tonumber(_G.PlayerTweenSpeed) or 200, 50, 500) },
-		Callback = function(v)
-			local num = tonumber(v) or 200
-			if _G.PlayerTweenSpeed ~= num then
-				_G.PlayerTweenSpeed = num
-				SaveConfig()
-			end
-		end,
-	})
 end
 
 -- Tab Capri Sea Event
@@ -2440,8 +2477,8 @@ do
 	SeaEventTab:Toggle({
 		Title = T("Sail Boat"),
 		Desc = CurrentLanguage == "English"
-			and "Sail straight along boat bow & skip Sea Events unless Farm Sea Event is ON"
-			or "Lái thuyền thẳng theo mũi thuyền & bỏ qua Sea Event nếu chưa bật Farm Sea Event",
+			and "Sail straight to Zone 6 (or selected zone) & skip Sea Events unless Farm Sea Event is ON"
+			or "Lái thuyền ra Zone 6 (hoặc vùng chọn) & bỏ qua Sea Event nếu chưa bật Farm Sea Event",
 		Value = _G.SailBoatEnabled,
 		Callback = Bind("SailBoatEnabled", function(v)
 			if not v and not _G.FarmSeaEventEnabled then
@@ -2453,14 +2490,25 @@ do
 	SeaEventTab:Toggle({
 		Title = T("Farm Sea Event"),
 		Desc = CurrentLanguage == "English"
-			and "Stop sailing straight and farm only selected Sea Events"
-			or "Dừng lái thẳng và farm các Sea Event đã chọn",
+			and "Auto leave boat seat and farm only selected Sea Events"
+			or "Tự rời ghế lái và farm các Sea Event đã chọn",
 		Value = _G.FarmSeaEventEnabled,
 		Callback = Bind("FarmSeaEventEnabled", function(v)
-			if not v and not _G.SailBoatEnabled then
+			if v then
+				LeaveBoatSeatIfSeated()
+			elseif not _G.SailBoatEnabled then
 				StopMovement()
 			end
 		end),
+	})
+
+	SeaEventTab:Toggle({
+		Title = T("Fruit M1 Sea Event"),
+		Desc = CurrentLanguage == "English"
+			and "Equip Blox Fruit and M1 when farming Sea Events"
+			or "Trang bị Blox Fruit và đánh M1 khi farm Sea Event",
+		Value = _G.FruitM1SeaEvent == true,
+		Callback = Bind("FruitM1SeaEvent"),
 	})
 
 	SeaEventTab:Dropdown({
@@ -2471,7 +2519,7 @@ do
 	})
 
 	SeaEventTab:Toggle({
-		Title = T("Tự Reset Khi Mất Thuyền"),
+		Title = T("Tự Reset Khi Mất / Xa Thuyền (>1000m)"),
 		Value = _G.ResetOnBoatLost,
 		Callback = Bind("ResetOnBoatLost"),
 	})
@@ -2511,7 +2559,7 @@ do
 		Multi = true,
 		Callback = function(selected)
 			_G.SelectedSeaEvents = NormalizeSeaEventList(selected)
-			SaveConfig()
+			SaveConfig(false)
 		end,
 	})
 
@@ -2521,7 +2569,6 @@ do
 		Callback = Bind("FarmSeaEventDragonstorm"),
 	})
 
-	-- Slider độ cao dùng tonumber trực tiếp và chỉ lưu khi số thực sự đổi để tránh kẹt thanh kéo
 	SeaEventTab:Slider({
 		Title = T("Độ Cao Farm Sea Event"),
 		Step = 1,
@@ -2534,14 +2581,72 @@ do
 			local num = tonumber(v) or 35
 			if _G.SeaEventFarmHeight ~= num then
 				_G.SeaEventFarmHeight = num
-				SaveConfig()
+				SaveConfig(false)
 			end
 		end,
 	})
 end
 
--- Tab Capri Setting Sea Event (chia phím tung chiêu theo từng loại vũ khí)
+-- Tab Capri Setting Sea Event
 do
+	SeaSettingTab:Toggle({
+		Title = T("Tự Động Lưu Cấu Hình"),
+		Value = _G.AutoSaveConfig ~= false,
+		Callback = function(val)
+			_G.AutoSaveConfig = val
+			if val then
+				SaveConfig(true)
+			end
+		end,
+	})
+
+	SeaSettingTab:Toggle({
+		Title = T("Xóa Sương Mù (Remove Fog)"),
+		Value = _G.RemoveFog,
+		Callback = Bind("RemoveFog", function(val)
+			if val then DoRemoveFog() end
+		end),
+	})
+
+	SeaSettingTab:Slider({
+		Title = T("Độ Cao Thuyền"),
+		Step = 5,
+		Value = { Min = 30, Max = 500, Default = math.clamp(tonumber(_G.BoatHeight) or 100, 30, 500) },
+		Callback = function(v)
+			local num = tonumber(v) or 100
+			if _G.BoatHeight ~= num then
+				_G.BoatHeight = num
+				SaveConfig(false)
+			end
+		end,
+	})
+
+	SeaSettingTab:Slider({
+		Title = T("Tốc Độ Thuyền"),
+		Step = 5,
+		Value = { Min = 50, Max = 500, Default = math.clamp(tonumber(_G.BoatSpeed) or 190, 50, 500) },
+		Callback = function(v)
+			local num = tonumber(v) or 190
+			if _G.BoatSpeed ~= num then
+				_G.BoatSpeed = num
+				SaveConfig(false)
+			end
+		end,
+	})
+
+	SeaSettingTab:Slider({
+		Title = T("Tốc Độ Bay Leviathan"),
+		Step = 5,
+		Value = { Min = 50, Max = 500, Default = math.clamp(tonumber(_G.PlayerTweenSpeed) or 200, 50, 500) },
+		Callback = function(v)
+			local num = tonumber(v) or 200
+			if _G.PlayerTweenSpeed ~= num then
+				_G.PlayerTweenSpeed = num
+				SaveConfig(false)
+			end
+		end,
+	})
+
 	SeaSettingTab:Toggle({
 		Title = T("Bật Tung Chiêu Sea Event"),
 		Value = _G.SeaEventSkillEnabled,
@@ -2563,7 +2668,7 @@ do
 						_G[mapKey] = {}
 					end
 					_G[mapKey][k] = val
-					SaveConfig()
+					SaveConfig(false)
 				end,
 			})
 		end
@@ -2635,7 +2740,7 @@ MobDropdown = MainTab:Dropdown({
 	Callback = function(v)
 		if v and v ~= T("Chưa quét") and v ~= T("Chưa có quái") and v ~= "Chưa quét" and v ~= "Chưa có quái" then
 			_G.SelectedMob = v
-			SaveConfig()
+			SaveConfig(false)
 		end
 	end,
 })
@@ -2661,7 +2766,7 @@ AutoSelectedToggle = MainTab:Toggle({
 		if not (_G.AutoSelected or _G.AutoNear) then
 			StopMovement()
 		end
-		SaveConfig()
+		SaveConfig(false)
 	end,
 })
 
@@ -2681,7 +2786,7 @@ AutoNearToggle = MainTab:Toggle({
 		if not (_G.AutoSelected or _G.AutoNear) then
 			StopMovement()
 		end
-		SaveConfig()
+		SaveConfig(false)
 	end,
 })
 
@@ -2713,7 +2818,7 @@ SettingTab:Dropdown({
 		if getgenv then
 			getgenv().Language = CurrentLanguage
 		end
-		SaveConfig()
+		SaveConfig(false)
 	end,
 })
 
@@ -2748,7 +2853,7 @@ SettingTab:Slider({
 		local num = tonumber(v) or 0
 		if _G.FarmHeight ~= num then
 			_G.FarmHeight = num
-			SaveConfig()
+			SaveConfig(false)
 		end
 	end,
 })
@@ -2837,7 +2942,7 @@ SettingTab:Toggle({
 SettingTab:Button({
 	Title = T("Lưu Cấu Hình Ngay"),
 	Callback = function()
-		SaveConfig()
+		SaveConfig(true)
 		pcall(function()
 			WindUI:Notify({
 				Title = "Capri Hub",
@@ -2874,7 +2979,7 @@ local function AddMasterySection(label, enabledKey, hpKey, keysKey, keyList)
 			Callback = function(val)
 				_G[keysKey][k] = val
 				SyncSkillGlobals()
-				SaveConfig()
+				SaveConfig(false)
 			end,
 		})
 	end
