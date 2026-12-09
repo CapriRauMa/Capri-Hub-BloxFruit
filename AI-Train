@@ -11,7 +11,7 @@ local CoreGui = game:GetService("CoreGui")
 local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
-local CONFIG_FILE = "Capri_Combat_Leviathan_V8.json"
+local CONFIG_FILE = "Capri_Combat_Leviathan_V9.json"
 
 local ALL_SKILL_KEYS = { "Z", "X", "C", "V", "F" }
 local FRUIT_KEYS = { "Z", "X", "C", "V", "F" }
@@ -130,24 +130,6 @@ local LangPairs = {
 	},
 	["Tự Động Kéo Tim Về"] = { vi = "Tự Động Kéo Tim Về", en = "Auto Pull Heart" },
 	["Điểm Kéo Tim Levi"] = { vi = "Điểm Kéo Tim Levi", en = "Heart Pull Destination" },
-	-- Sea Event
-	["Sail Boat"] = { vi = "Sail Boat", en = "Sail Boat" },
-	["Farm Sea Event"] = { vi = "Farm Sea Event", en = "Farm Sea Event" },
-	["Fruit M1 Sea Event"] = { vi = "Fruit M1 Sea Event", en = "Fruit M1 Sea Event" },
-	["Chọn Vùng Biển (Zone)"] = { vi = "Chọn Vùng Biển (Zone)", en = "Select Sea Zone" },
-	["Chọn Quái / Sự Kiện Biển"] = { vi = "Chọn Quái / Sự Kiện Biển", en = "Select Sea Events" },
-	["Farm Sea Event Dragonstorm"] = { vi = "Farm Sea Event Dragonstorm", en = "Farm Sea Event Dragonstorm" },
-	["Độ Cao Farm Sea Event"] = { vi = "Độ Cao Farm Sea Event", en = "Sea Event Farm Height" },
-	["Chọn Thuyền Để Mua"] = { vi = "Chọn Thuyền Để Mua", en = "Select Boat To Buy" },
-	["Tự Reset Khi Mất / Xa Thuyền (>1000m)"] = {
-		vi = "Tự Reset Khi Mất / Xa Thuyền (>1000m)",
-		en = "Auto Reset When Boat Lost / >1000m",
-	},
-	["Chế Độ Ngồi Thuyền"] = { vi = "Chế Độ Ngồi Thuyền", en = "Boat Seat Mode" },
-	["Ngồi Thuyền Ngay"] = { vi = "Ngồi Thuyền Ngay", en = "Sit In Boat Now" },
-	-- Setting Sea Event theo vũ khí
-	["Bật Tung Chiêu Sea Event"] = { vi = "Bật Tung Chiêu Sea Event", en = "Enable Sea Event Skills" },
-	["Dùng Chiêu "] = { vi = "Dùng Chiêu ", en = "Use Skills " },
 	["Tự Động Lưu Cấu Hình"] = { vi = "Tự Động Lưu Cấu Hình", en = "Auto Save Config" },
 }
 
@@ -198,7 +180,7 @@ local Defaults = {
 	PlayerTweenSpeed = 200,
 	LeviathanTailDamageThreshold = 20000,
 
-	-- Sea Event & Boat Configs (mặc định Sail Boat ra Zone 6 & Fruit M1 Sea Event)
+	-- Sea Event & Boat Configs (giữ tính năng ngầm)
 	SailBoatEnabled = false,
 	FarmSeaEventEnabled = false,
 	FruitM1SeaEvent = true,
@@ -531,7 +513,7 @@ WindUI:SetTheme(_G.Theme)
 
 local Window = WindUI:CreateWindow({
 	Title = "Capri Hub",
-	Author = "Capri · Mob Farm & Sea Event",
+	Author = "Capri · Leviathan & Combat",
 	Folder = "CapriHubCombat",
 	Size = UDim2.fromOffset(550, 415),
 	Theme = _G.Theme,
@@ -552,12 +534,11 @@ local Window = WindUI:CreateWindow({
 	},
 })
 
-local MainTab       = Window:Tab({ Title = "Capri Main" })
-local LeviathanTab  = Window:Tab({ Title = "Capri Leviathan" })
-local SeaEventTab   = Window:Tab({ Title = "Capri Sea Event" })
-local SeaSettingTab = Window:Tab({ Title = "Capri Setting Sea Event" })
-local SettingTab    = Window:Tab({ Title = "Capri Setting" })
-local MasteryTab    = Window:Tab({ Title = "Capri Mastery" })
+local MainTab      = Window:Tab({ Title = "Capri Main" })
+local LeviathanTab = Window:Tab({ Title = "Capri Leviathan" })
+local CombatTab    = Window:Tab({ Title = "Capri Combat" })
+local SettingTab   = Window:Tab({ Title = "Capri Setting" })
+local MasteryTab   = Window:Tab({ Title = "Capri Mastery" })
 
 local function Bind(key, callback)
 	return function(value)
@@ -1689,6 +1670,9 @@ local function BringMobs(centerPos, targetName)
 end
 
 -- ==================== 1. FAST ATTACK MOBS ====================
+local FastAttackModeDropdown = nil
+local FastAttackMobsToggle = nil
+
 do
 	local M1_RANGE = 500
 	local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
@@ -1789,19 +1773,6 @@ do
 			task.wait(math.max(0.05 - (tick() - t0), 0.001))
 		end
 	end)
-
-	MainTab:Dropdown({
-		Title = "Fast Attack Mode",
-		Values = { "Mode 1", "Mode 2" },
-		Value = _G.FastAttackMode,
-		Callback = Bind("FastAttackMode"),
-	})
-
-	MainTab:Toggle({
-		Title = "Fast Attack Mobs",
-		Value = _G.FastAttackMobs,
-		Callback = Bind("FastAttackMobs"),
-	})
 end
 
 -- ==================== 2. DRAGONSTORM ENGINE ====================
@@ -1902,12 +1873,6 @@ do
 			end
 		end
 	end)
-
-	MainTab:Toggle({
-		Title = "Gun M1 Mobs",
-		Value = _G.GunM1Mobs,
-		Callback = Bind("GunM1Mobs"),
-	})
 end
 
 -- ==================== 3. AUTO V4 ====================
@@ -1937,12 +1902,6 @@ do
 			task.wait(1)
 		end
 	end)
-
-	MainTab:Toggle({
-		Title = "Auto V4",
-		Value = _G.AutoV4,
-		Callback = Bind("AutoV4"),
-	})
 end
 
 -- ==================== 4. LEVIATHAN ====================
@@ -2327,7 +2286,6 @@ local function FarmSeaEventStep(entity, root)
 	local hrp = GetHRP()
 	if not hrp then return end
 
-	-- Tự động rời ghế lái để farm Sea Event
 	LeaveBoatSeatIfSeated()
 
 	AutoHaki()
@@ -2453,175 +2411,8 @@ do
 		Value = _G.HeartPullDestination,
 		Callback = Bind("HeartPullDestination"),
 	})
-end
 
--- Tab Capri Sea Event
-do
-	local SeaStatusPara = SeaEventTab:Paragraph({
-		Title = "Sea Event Status",
-		Desc = SeaEventStatusText,
-	})
-
-	task.spawn(function()
-		local lastTxt = ""
-		while task.wait(0.3) do
-			if SeaEventStatusText ~= lastTxt then
-				lastTxt = SeaEventStatusText
-				pcall(function()
-					if SeaStatusPara.SetDesc then SeaStatusPara:SetDesc(SeaEventStatusText) end
-				end)
-			end
-		end
-	end)
-
-	SeaEventTab:Toggle({
-		Title = T("Sail Boat"),
-		Desc = CurrentLanguage == "English"
-			and "Sail straight to Zone 6 (or selected zone) & skip Sea Events unless Farm Sea Event is ON"
-			or "Lái thuyền ra Zone 6 (hoặc vùng chọn) & bỏ qua Sea Event nếu chưa bật Farm Sea Event",
-		Value = _G.SailBoatEnabled,
-		Callback = Bind("SailBoatEnabled", function(v)
-			if not v and not _G.FarmSeaEventEnabled then
-				StopMovement()
-			end
-		end),
-	})
-
-	SeaEventTab:Toggle({
-		Title = T("Farm Sea Event"),
-		Desc = CurrentLanguage == "English"
-			and "Auto leave boat seat and farm only selected Sea Events"
-			or "Tự rời ghế lái và farm các Sea Event đã chọn",
-		Value = _G.FarmSeaEventEnabled,
-		Callback = Bind("FarmSeaEventEnabled", function(v)
-			if v then
-				LeaveBoatSeatIfSeated()
-			elseif not _G.SailBoatEnabled then
-				StopMovement()
-			end
-		end),
-	})
-
-	SeaEventTab:Toggle({
-		Title = T("Fruit M1 Sea Event"),
-		Desc = CurrentLanguage == "English"
-			and "Equip Blox Fruit and M1 when farming Sea Events"
-			or "Trang bị Blox Fruit và đánh M1 khi farm Sea Event",
-		Value = _G.FruitM1SeaEvent == true,
-		Callback = Bind("FruitM1SeaEvent"),
-	})
-
-	SeaEventTab:Dropdown({
-		Title = T("Chọn Thuyền Để Mua"),
-		Values = BOAT_SHOP_LIST,
-		Value = _G.SelectedBoatToBuy,
-		Callback = Bind("SelectedBoatToBuy"),
-	})
-
-	SeaEventTab:Toggle({
-		Title = T("Tự Reset Khi Mất / Xa Thuyền (>1000m)"),
-		Value = _G.ResetOnBoatLost,
-		Callback = Bind("ResetOnBoatLost"),
-	})
-
-	SeaEventTab:Dropdown({
-		Title = T("Chế Độ Ngồi Thuyền"),
-		Values = { "Thuyền Của Bản Thân", "Thuyền Gần Nhất" },
-		Value = _G.BoatSitMode,
-		Callback = Bind("BoatSitMode"),
-	})
-
-	SeaEventTab:Button({
-		Title = T("Ngồi Thuyền Ngay"),
-		Callback = function()
-			local boat = GetTargetBoatByMode()
-			if boat then
-				SitInBoat(boat)
-			else
-				BuySelectedBoatNow()
-				local newBoat = GetTargetBoatByMode()
-				if newBoat then SitInBoat(newBoat) end
-			end
-		end,
-	})
-
-	SeaEventTab:Dropdown({
-		Title = T("Chọn Vùng Biển (Zone)"),
-		Values = { "Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5", "Zone 6", "Vô tận" },
-		Value = _G.SeaZone,
-		Callback = Bind("SeaZone"),
-	})
-
-	SeaEventTab:Dropdown({
-		Title = T("Chọn Quái / Sự Kiện Biển"),
-		Values = SEA_EVENT_OPTIONS,
-		Value = _G.SelectedSeaEvents,
-		Multi = true,
-		Callback = function(selected)
-			_G.SelectedSeaEvents = NormalizeSeaEventList(selected)
-			SaveConfig(false)
-		end,
-	})
-
-	SeaEventTab:Toggle({
-		Title = T("Farm Sea Event Dragonstorm"),
-		Value = _G.FarmSeaEventDragonstorm,
-		Callback = Bind("FarmSeaEventDragonstorm"),
-	})
-
-	SeaEventTab:Slider({
-		Title = T("Độ Cao Farm Sea Event"),
-		Step = 1,
-		Value = {
-			Min = 5,
-			Max = 200,
-			Default = math.clamp(tonumber(_G.SeaEventFarmHeight) or 35, 5, 200),
-		},
-		Callback = function(v)
-			local num = tonumber(v) or 35
-			if _G.SeaEventFarmHeight ~= num then
-				_G.SeaEventFarmHeight = num
-				SaveConfig(false)
-			end
-		end,
-	})
-end
-
--- Tab Capri Setting Sea Event
-do
-	SeaSettingTab:Toggle({
-		Title = T("Tự Động Lưu Cấu Hình"),
-		Value = _G.AutoSaveConfig ~= false,
-		Callback = function(val)
-			_G.AutoSaveConfig = val
-			if val then
-				SaveConfig(true)
-			end
-		end,
-	})
-
-	SeaSettingTab:Toggle({
-		Title = T("Xóa Sương Mù (Remove Fog)"),
-		Value = _G.RemoveFog,
-		Callback = Bind("RemoveFog", function(val)
-			if val then DoRemoveFog() end
-		end),
-	})
-
-	SeaSettingTab:Slider({
-		Title = T("Độ Cao Thuyền"),
-		Step = 5,
-		Value = { Min = 30, Max = 500, Default = math.clamp(tonumber(_G.BoatHeight) or 100, 30, 500) },
-		Callback = function(v)
-			local num = tonumber(v) or 100
-			if _G.BoatHeight ~= num then
-				_G.BoatHeight = num
-				SaveConfig(false)
-			end
-		end,
-	})
-
-	SeaSettingTab:Slider({
+	LeviathanTab:Slider({
 		Title = T("Tốc Độ Thuyền"),
 		Step = 5,
 		Value = { Min = 50, Max = 500, Default = math.clamp(tonumber(_G.BoatSpeed) or 190, 50, 500) },
@@ -2634,7 +2425,20 @@ do
 		end,
 	})
 
-	SeaSettingTab:Slider({
+	LeviathanTab:Slider({
+		Title = T("Độ Cao Thuyền"),
+		Step = 5,
+		Value = { Min = 30, Max = 500, Default = math.clamp(tonumber(_G.BoatHeight) or 100, 30, 500) },
+		Callback = function(v)
+			local num = tonumber(v) or 100
+			if _G.BoatHeight ~= num then
+				_G.BoatHeight = num
+				SaveConfig(false)
+			end
+		end,
+	})
+
+	LeviathanTab:Slider({
 		Title = T("Tốc Độ Bay Leviathan"),
 		Step = 5,
 		Value = { Min = 50, Max = 500, Default = math.clamp(tonumber(_G.PlayerTweenSpeed) or 200, 50, 500) },
@@ -2646,38 +2450,52 @@ do
 			end
 		end,
 	})
+end
 
-	SeaSettingTab:Toggle({
-		Title = T("Bật Tung Chiêu Sea Event"),
-		Value = _G.SeaEventSkillEnabled,
-		Callback = Bind("SeaEventSkillEnabled"),
+-- Tab Capri Combat
+do
+	FastAttackModeDropdown = CombatTab:Dropdown({
+		Title = "Fast Attack Mode",
+		Values = { "Mode 1", "Mode 2" },
+		Value = _G.FastAttackMode,
+		Callback = Bind("FastAttackMode"),
 	})
 
-	local function AddSeaWeaponSkillGroup(label, useKey, mapKey, keyList)
-		SeaSettingTab:Toggle({
-			Title = T("Dùng Chiêu ") .. label,
-			Value = _G[useKey] == true,
-			Callback = Bind(useKey),
-		})
-		for _, k in ipairs(keyList) do
-			SeaSettingTab:Toggle({
-				Title = label .. T(" Phím ") .. k,
-				Value = (_G[mapKey] and _G[mapKey][k]) == true,
-				Callback = function(val)
-					if type(_G[mapKey]) ~= "table" then
-						_G[mapKey] = {}
-					end
-					_G[mapKey][k] = val
-					SaveConfig(false)
-				end,
-			})
-		end
-	end
+	FastAttackMobsToggle = CombatTab:Toggle({
+		Title = "Fast Attack Mobs",
+		Value = _G.FastAttackMobs,
+		Callback = Bind("FastAttackMobs"),
+	})
 
-	AddSeaWeaponSkillGroup("Melee", "SeaEventUseMelee", "SeaEventMeleeKeys", MELEE_KEYS)
-	AddSeaWeaponSkillGroup("Sword", "SeaEventUseSword", "SeaEventSwordKeys", SHORT_WEAPON_KEYS)
-	AddSeaWeaponSkillGroup("Gun", "SeaEventUseGun", "SeaEventGunKeys", SHORT_WEAPON_KEYS)
-	AddSeaWeaponSkillGroup("Blox Fruit", "SeaEventUseFruit", "SeaEventFruitKeys", FRUIT_KEYS)
+	CombatTab:Toggle({
+		Title = "Gun M1 Mobs",
+		Value = _G.GunM1Mobs,
+		Callback = Bind("GunM1Mobs"),
+	})
+
+	CombatTab:Toggle({
+		Title = "Auto V4",
+		Value = _G.AutoV4,
+		Callback = Bind("AutoV4"),
+	})
+
+	CombatTab:Toggle({
+		Title = "Auto Buso (Haki)",
+		Value = _G.AutoBuso,
+		Callback = Bind("AutoBuso"),
+	})
+
+	CombatTab:Toggle({
+		Title = "Auto Ken (Observation)",
+		Value = _G.AutoKen,
+		Callback = Bind("AutoKen"),
+	})
+
+	CombatTab:Toggle({
+		Title = "Auto Race V3",
+		Value = _G.AutoV3,
+		Callback = Bind("AutoV3"),
+	})
 end
 
 -- ==================== 7. FARM, BRING, SETTING & MASTERY UI ====================
@@ -2823,6 +2641,17 @@ SettingTab:Dropdown({
 })
 
 SettingTab:Toggle({
+	Title = T("Tự Động Lưu Cấu Hình"),
+	Value = _G.AutoSaveConfig ~= false,
+	Callback = function(val)
+		_G.AutoSaveConfig = val
+		if val then
+			SaveConfig(true)
+		end
+	end,
+})
+
+SettingTab:Toggle({
 	Title = "Silent NPC",
 	Value = _G.SilentNPCEnabled,
 	Callback = Bind("SilentNPCEnabled", function(val)
@@ -2919,24 +2748,6 @@ SettingTab:Toggle({
 	Callback = Bind("FPSBoost", function(val)
 		if val then ApplyFPSBoost() end
 	end),
-})
-
-SettingTab:Toggle({
-	Title = "Auto Buso (Haki)",
-	Value = _G.AutoBuso,
-	Callback = Bind("AutoBuso"),
-})
-
-SettingTab:Toggle({
-	Title = "Auto Ken (Observation)",
-	Value = _G.AutoKen,
-	Callback = Bind("AutoKen"),
-})
-
-SettingTab:Toggle({
-	Title = "Auto Race V3",
-	Value = _G.AutoV3,
-	Callback = Bind("AutoV3"),
 })
 
 SettingTab:Button({
